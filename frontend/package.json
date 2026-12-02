@@ -11,7 +11,7 @@
     "test:ci": "ng test --watch=false"
   },
   "dependencies": {
-    "@angular/cdk": "^22.3.0",
+    "@angular/cdk": "^22.3.2",
     "@angular/common": "^22.3.2",
     "@angular/compiler": "^22.3.2",
     "@angular/core": "^22.3.2",
