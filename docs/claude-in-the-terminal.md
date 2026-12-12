@@ -22,10 +22,24 @@ session PowerShell : il passe par son propre provider.
 - Une commande PowerShell s'affiche en bloc gris façon console (`PS> …`).
 - **Entrée** envoie, **Maj+Entrée** passe à la ligne, **↑ / ↓** rappellent les
   messages précédents. **Stop** (ou `Ctrl+C`) arrête le tour en cours.
-- Barre du haut : PC, répertoire de travail, mode d'autorisation de Claude,
-  **Nouvelle conversation** (oublie la session Claude), Notifications, langue.
-- La conversation est gardée dans le `localStorage` (bornée à 200 messages /
-  120 000 caractères) et effacée à la déconnexion.
+- Barre du haut : PC, répertoire de travail (**Parcourir** liste les dossiers
+  du PC via l'opération structurée `get_child_items`, sans PowerShell brut),
+  mode d'autorisation de Claude (libellés en clair), **Historique**,
+  **Nouvelle conversation**, Notifications, langue.
+- L'affichage en cours est gardé dans le `localStorage` (borné à 200 messages /
+  120 000 caractères) et effacé à la déconnexion.
+
+## Historique
+
+Les tours Claude passent par l'API des conversations
+(`POST /api/v1/conversations/<id>/messages/`, avec `permission_mode` et
+`working_directory`) : chaque conversation est enregistrée sur le serveur, au
+nom de son propriétaire. **Historique** liste celles du PC choisi ; en ouvrir
+une recharge ses messages et son dossier, et le message suivant la continue.
+Une conversation se supprime depuis la liste (refusé tant qu'un tour tourne,
+409). Les commandes `!` PowerShell ne sont pas enregistrées. La purge
+quotidienne efface les conversations inactives depuis `FABRIC_RETENTION_DAYS`
+(30 jours).
 
 Modes de permission acceptés : `bypassPermissions` (défaut — aucun outil
 ne demande d'autorisation), `default` (demande via le pont d'autorisation),
@@ -45,12 +59,12 @@ allowed_permission_modes = ["default", "plan", "bypassPermissions"]
 
 ## Continuité de session
 
-Claude Code renvoie un `session_id` à chaque tour. Le chat le mémorise et le
-repasse en `--resume` au tour suivant, ce qui donne une vraie conversation
-continue. L'identifiant est persisté dans le `localStorage` avec le reste de
-l'état du chat, donc un rechargement de page ne perd pas le fil.
+Claude Code renvoie un `session_id` à chaque tour. Le serveur le garde sur la
+conversation (`external_id`) et le repasse en `--resume` au tour suivant, ce
+qui donne une vraie conversation continue, quel que soit l'appareil.
 
-**Nouvelle conversation** remet le compteur à zéro.
+**Nouvelle conversation** quitte la conversation (elle reste dans
+l'historique) : le message suivant en ouvre une nouvelle.
 
 ## Répertoire de travail
 

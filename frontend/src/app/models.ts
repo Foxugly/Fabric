@@ -36,6 +36,7 @@ export interface Conversation {
   external_id: string;
   title: string;
   url: string;
+  working_directory: string;
   agent: string;
   created_at: string;
   updated_at: string;
@@ -111,6 +112,8 @@ export interface CreateConversationRequest {
 
 export interface CreateMessageRequest {
   content: string;
+  permission_mode?: string;
+  working_directory?: string;
 }
 
 export interface CreateMessageResponse {

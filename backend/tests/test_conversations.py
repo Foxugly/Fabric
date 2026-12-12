@@ -354,3 +354,24 @@ def test_someone_elses_conversation_cannot_be_deleted(
     )
 
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_message_is_refused_once_the_agent_is_no_longer_yours(
+    authenticated_api_client: APIClient, api_user: Any
+) -> None:
+    agent = Agent.objects.create(name="agent", owner=api_user)
+    conversation = _conversation(authenticated_api_client, agent)
+    other = get_user_model().objects.create_user(
+        username="new-owner", password="x-password-1"
+    )
+    Agent.objects.filter(id=agent.id).update(owner=other)
+
+    response = authenticated_api_client.post(
+        f"/api/v1/conversations/{conversation['id']}/messages/",
+        {"content": "Bonjour"},
+        format="json",
+    )
+
+    assert response.status_code == 404
+    assert not Command.objects.exists()

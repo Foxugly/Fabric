@@ -4,10 +4,12 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import response, serializers, status, viewsets
 
 from apps.agents.services import dispatch_command
+from apps.agents.views import visible_agents_for
 from apps.commands.models import Command, CommandStatus
 from apps.conversations.models import Conversation, Message
 from apps.conversations.serializers import (
@@ -66,10 +68,9 @@ class ConversationViewSet(viewsets.GenericViewSet[Conversation]):
     serializer_class = ConversationSerializer
 
     def get_queryset(self) -> Any:
-        return (
-            Conversation.objects.filter(owner_id=self.request.user.id)
-            .select_related("agent")
-        )
+        return Conversation.objects.filter(
+            owner_id=self.request.user.id
+        ).select_related("agent")
 
     def get_serializer_class(self) -> type[serializers.BaseSerializer[Any]]:
         if self.action == "create":
@@ -147,6 +148,13 @@ class MessageViewSet(viewsets.GenericViewSet[Message]):
         conversation = get_object_or_404(
             Conversation, id=conversation_pk, owner_id=request.user.id
         )
+        # The PC may have changed hands since the conversation began.
+        if (
+            not visible_agents_for(request.user)
+            .filter(id=conversation.agent_id)
+            .exists()
+        ):
+            raise Http404
         action = PROVIDER_ACTIONS.get(conversation.provider)
         if action is None:
             raise serializers.ValidationError(
