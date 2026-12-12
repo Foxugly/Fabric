@@ -87,7 +87,6 @@
     "switch": "Cambiar de idioma"
   },
   "chat": {
-    "empty": "Escribe a Claude. Una línea que empieza por ! ejecuta un comando de PowerShell.",
     "placeholder": "Escribe a Claude… (! = comando de PowerShell)",
     "reasonPlaceholder": "Motivo del rechazo (opcional) y luego Intro",
     "send": "Enviar",
@@ -100,7 +99,15 @@
     "permissionAsk": "Claude pide autorización: {{tool}}",
     "allowed": "Autorizado",
     "denied": "Rechazado",
-    "expired": "Sin respuesta"
+    "expired": "Sin respuesta",
+    "help": {
+      "title": "¿Cómo funciona?",
+      "write": "Escribe tu petición en el cuadro de abajo y pulsa Intro: Claude trabaja en tu PC y responde aquí.",
+      "powershell": "Una línea que empieza por ! ejecuta un comando de PowerShell en el PC (p. ej. !dir).",
+      "folder": "La carpeta de trabajo (arriba, o en « Ajustes » en el teléfono) es la carpeta del PC donde trabaja Claude: elígela con « Examinar ».",
+      "mode": "El modo de autorización indica lo que Claude puede hacer sin preguntarte; « Preguntar antes de cada acción » es el más prudente.",
+      "history": "Tus conversaciones anteriores están en « Historial »."
+    }
   },
   "folders": {
     "title": "Elegir la carpeta de trabajo",
@@ -125,5 +132,38 @@
     "delete": "Eliminar",
     "confirmDelete": "¿Eliminar «{{title}}»?",
     "note": "Se guardan 30 días tras el último mensaje."
+  },
+  "theme": {
+    "toLight": "Cambiar a modo claro",
+    "toDark": "Cambiar a modo oscuro"
+  },
+  "tips": {
+    "settings": "Mostrar los ajustes (carpeta, modo, historial…)",
+    "agent": "Elegir el PC que controlar",
+    "workingDirectory": "La carpeta del PC en la que trabaja Claude (tu proyecto)",
+    "browse": "Elegir la carpeta en la lista de carpetas del PC",
+    "permissionMode": "Modo de autorización: lo que Claude puede hacer sin preguntarte",
+    "history": "Ver o reabrir tus conversaciones anteriores con Claude",
+    "newConversation": "Empezar de cero: la conversación actual queda en el Historial",
+    "closePowerShell": "Cerrar la sesión de PowerShell abierta por los comandos « ! »",
+    "notifications": "Recibir un aviso en el teléfono cuando Claude te necesite",
+    "signOut": "Cerrar sesión en Fabric"
+  },
+  "agentHelp": {
+    "open": "¿Qué hacer si el PC está desconectado?",
+    "title": "Tu PC está desconectado",
+    "titleNoAgent": "Ningún PC vinculado",
+    "now": "Estado actual:",
+    "noAgent": "Todavía no hay ningún PC vinculado a tu cuenta: primero hay que instalar el agente de Fabric en el PC (ver agent/README.md).",
+    "what": "Fabric habla con Claude a través de un pequeño programa instalado en tu PC con Windows: el agente. Mientras no esté en marcha, no se puede enviar ningún mensaje.",
+    "auto": "Normalmente arranca solo cuando abres tu sesión de Windows (tarea programada « Fabric agent »).",
+    "restartTitle": "Reiniciarlo a mano",
+    "restart1": "En el PC, abre PowerShell (menú Inicio, escribe « PowerShell »).",
+    "restart2": "Pega este comando y pulsa Intro:",
+    "restart3": "Espera unos segundos: el punto en la parte superior de la pantalla se pone verde.",
+    "stillTitle": "¿Sigue desconectado?",
+    "still1": "Comprueba que el PC esté encendido (no en suspensión) y conectado a Internet.",
+    "still2": "Después de una actualización de Fabric, también hay que actualizar el agente. En PowerShell, ve a la carpeta Fabric del PC y ejecuta:",
+    "close": "Entendido"
   }
 }

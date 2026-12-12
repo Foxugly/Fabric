@@ -87,7 +87,6 @@
     "switch": "Cambia lingua"
   },
   "chat": {
-    "empty": "Scrivi a Claude. Una riga che inizia con ! esegue un comando PowerShell.",
     "placeholder": "Scrivi a Claude… (! = comando PowerShell)",
     "reasonPlaceholder": "Motivo del rifiuto (facoltativo), poi Invio",
     "send": "Invia",
@@ -100,7 +99,15 @@
     "permissionAsk": "Claude chiede l'autorizzazione: {{tool}}",
     "allowed": "Autorizzato",
     "denied": "Rifiutato",
-    "expired": "Nessuna risposta"
+    "expired": "Nessuna risposta",
+    "help": {
+      "title": "Come funziona?",
+      "write": "Scrivi la tua richiesta nella casella in basso e premi Invio: Claude lavora sul tuo PC e risponde qui.",
+      "powershell": "Una riga che inizia con ! esegue un comando PowerShell sul PC (es. !dir).",
+      "folder": "La cartella di lavoro (in alto, o sotto « Impostazioni » sul telefono) è la cartella del PC in cui lavora Claude: sceglila con « Sfoglia ».",
+      "mode": "La modalità di autorizzazione indica cosa può fare Claude senza chiedertelo; « Chiedi prima di ogni azione » è la più prudente.",
+      "history": "Le conversazioni precedenti sono in « Cronologia »."
+    }
   },
   "folders": {
     "title": "Scegli la cartella di lavoro",
@@ -125,5 +132,38 @@
     "delete": "Elimina",
     "confirmDelete": "Eliminare «{{title}}»?",
     "note": "Conservate 30 giorni dopo l’ultimo messaggio."
+  },
+  "theme": {
+    "toLight": "Passa alla visualizzazione chiara",
+    "toDark": "Passa alla visualizzazione scura"
+  },
+  "tips": {
+    "settings": "Mostra le impostazioni (cartella, modalità, cronologia…)",
+    "agent": "Scegli il PC da controllare",
+    "workingDirectory": "La cartella del PC in cui lavora Claude (il tuo progetto)",
+    "browse": "Scegli la cartella dall'elenco delle cartelle del PC",
+    "permissionMode": "Modalità di autorizzazione: cosa può fare Claude senza chiedertelo",
+    "history": "Rivedi o riapri le conversazioni precedenti con Claude",
+    "newConversation": "Ricomincia da capo: la conversazione attuale resta nella Cronologia",
+    "closePowerShell": "Chiudi la sessione PowerShell aperta dai comandi « ! »",
+    "notifications": "Ricevi un avviso sul telefono quando Claude ha bisogno di te",
+    "signOut": "Esci da Fabric"
+  },
+  "agentHelp": {
+    "open": "Cosa fare se il PC è offline?",
+    "title": "Il tuo PC è offline",
+    "titleNoAgent": "Nessun PC collegato",
+    "now": "Stato attuale:",
+    "noAgent": "Nessun PC è ancora collegato al tuo account: l'agente Fabric deve prima essere installato sul PC (vedi agent/README.md).",
+    "what": "Fabric parla con Claude tramite un piccolo programma installato sul tuo PC Windows: l'agente. Finché non è in esecuzione, nessun messaggio può partire.",
+    "auto": "Di solito si avvia da solo quando apri la sessione di Windows (attività pianificata « Fabric agent »).",
+    "restartTitle": "Riavviarlo a mano",
+    "restart1": "Sul PC, apri PowerShell (menu Start, digita « PowerShell »).",
+    "restart2": "Incolla questo comando e premi Invio:",
+    "restart3": "Attendi qualche secondo: il punto in alto nello schermo diventa verde.",
+    "stillTitle": "Ancora offline?",
+    "still1": "Verifica che il PC sia acceso (non in sospensione) e connesso a Internet.",
+    "still2": "Dopo un aggiornamento di Fabric, va aggiornato anche l'agente. In PowerShell, vai nella cartella Fabric del PC ed esegui:",
+    "close": "Ho capito"
   }
 }

@@ -25,7 +25,27 @@ session PowerShell : il passe par son propre provider.
 - Barre du haut : PC, répertoire de travail (**Parcourir** liste les dossiers
   du PC via l'opération structurée `get_child_items`, sans PowerShell brut),
   mode d'autorisation de Claude (libellés en clair), **Historique**,
-  **Nouvelle conversation**, Notifications, langue.
+  **Nouvelle conversation**, Notifications, affichage clair / sombre (☀ / ☾),
+  langue. Chaque contrôle a une infobulle qui dit à quoi il sert.
+- **Affichage clair ou sombre** : le bouton ☀ / ☾ bascule, le choix est gardé
+  dans le `localStorage` (`fabric.theme`) et survit à la déconnexion. Sans choix,
+  Fabric suit le réglage du système (`prefers-color-scheme`). Les couleurs sont
+  des variables CSS (`frontend/src/styles.css`, `:root` = sombre,
+  `:root[data-theme="light"]` = clair) ; aucun composant ne porte de couleur en
+  dur. Le thème est posé dans `main.ts` avant le démarrage d'Angular (la CSP
+  interdit le script inline qui le ferait depuis `index.html`).
+- **Conversation vide** : un encart « Comment ça marche ? » explique quoi
+  taper, le `!` PowerShell, le dossier de travail, le mode d'autorisation et
+  l'Historique. Il disparaît au premier message.
+- **PC hors ligne** : quand l'agent du PC choisi est `offline` (ou qu'aucun PC
+  n'est relié au compte), une fenêtre explique quoi faire : l'agent démarre à
+  l'ouverture de session Windows (tâche planifiée « Fabric agent ») ; pour le
+  relancer, `Start-ScheduledTask -TaskName "Fabric agent"` dans PowerShell
+  (bouton **Copier**) ; sinon vérifier que le PC est allumé et en ligne, et
+  mettre l'agent à jour après une mise à jour de Fabric (voir
+  `agent/README.md`, « Mise à jour »). Elle s'ouvre seule **une fois** par
+  période hors ligne (mémorisé dans le `sessionStorage` jusqu'au retour en
+  ligne) ; l'état en haut à gauche (« hors ligne ? ») la rouvre à tout moment.
 - L'affichage en cours est gardé dans le `localStorage` (borné à 200 messages /
   120 000 caractères) et effacé à la déconnexion.
 

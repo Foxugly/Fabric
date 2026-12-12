@@ -131,18 +131,54 @@ Les variables non secrètes (`FABRIC_SERVER_WS_URL`, `FABRIC_AGENT_ID`) se
 définissent comme variables d'environnement **utilisateur** (`setx`). Le jeton
 reste dans le fichier ci-dessus, jamais dans la tâche ni dans un `.cmd`.
 
-## Version annoncée et mise à jour
+## Mise à jour
+
+L'agent est installé en mode éditable depuis le dépôt : après une mise à jour
+de Fabric (côté serveur comme côté agent), mettre le dépôt du PC à jour puis
+relancer la tâche, depuis le dossier Fabric :
+
+```powershell
+git pull
+agent\.venv\Scripts\pip install -e agent
+Stop-ScheduledTask -TaskName "Fabric agent"
+Start-ScheduledTask -TaskName "Fabric agent"
+```
+
+`pip install` ne sert que si les dépendances ont changé, mais ne coûte rien.
+
+Une fois relancé, l'agent annonce son nouveau commit (section suivante) et
+Fleet l'affiche « à jour » à la collecte suivante (15 min au plus, ou bouton
+d'actualisation de la carte « Agent Fabric »).
+
+## Version annoncée
 
 À la connexion, l'agent annonce dans `agent.hello` la version
 `<version de pyproject>+g<12 premiers caractères du commit>` : le commit est le
 `HEAD` du checkout Fabric d'où il tourne (`git rev-parse HEAD`, lu une fois au
-démarrage ; sans git ou hors checkout, la version seule). Fabric la stocke comme
-version de l'agent, et Fleet (tableau de bord de la flotte) la compare à `main`
-sur GitHub : l'agent est « à jour » si son commit contient le dernier commit de
+démarrage ; sans git ou hors checkout, la version seule). Un `git pull` sans
+relance de la tâche ne change donc rien. Fabric la stocke comme version de
+l'agent, et Fleet (tableau de bord de la flotte) la compare à `main` sur
+GitHub : l'agent est « à jour » si son commit contient le dernier commit de
 `main` qui touche `agent/` ou `shared/`.
 
-Après une mise à jour de Fabric : `git pull` dans le checkout, puis redémarrer
-l'agent (la tâche planifiée « Fabric agent ») ; la version annoncée suit.
+## Hors ligne : que vérifier
+
+Le chat affiche la même aide (fenêtre « Ton PC est hors ligne », rouverte en
+cliquant sur l'état en haut à gauche) :
+
+1. Relancer la tâche : `Start-ScheduledTask -TaskName "Fabric agent"`. Le
+   point passe au vert en quelques secondes.
+2. Le PC doit être allumé (pas en veille) et connecté à Internet.
+3. Après une mise à jour de Fabric, mettre l'agent à jour (section « Mise à jour »).
+
+Une fois lancé, l'agent ne s'arrête pas sur une connexion perdue ou refusée :
+`AgentWebSocketClient.run_forever` (`fabric_agent/transport/client.py`) réessaie
+sans fin, avec une attente qui double de 1 s à 15 s au plus. Un état « hors
+ligne » qui dure veut donc dire que le **processus** n'existe plus (session
+Windows fermée, PC redémarré sans ouverture de session, processus tué : la
+tâche finit alors typiquement en `0x8007042B`, « processus arrêté de façon inattendue »).
+Les réglages « Redémarrer en cas d'échec » de la tâche ne couvrent pas ce cas :
+seule la prochaine ouverture de session la relance.
 
 ## Développement
 

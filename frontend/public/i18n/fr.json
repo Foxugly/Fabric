@@ -87,7 +87,6 @@
     "switch": "Changer de langue"
   },
   "chat": {
-    "empty": "Écris à Claude. Une ligne qui commence par ! lance une commande PowerShell.",
     "placeholder": "Écris à Claude… (! = commande PowerShell)",
     "reasonPlaceholder": "Raison du refus (facultatif), puis Entrée",
     "send": "Envoyer",
@@ -100,7 +99,15 @@
     "permissionAsk": "Claude demande l'autorisation : {{tool}}",
     "allowed": "Autorisé",
     "denied": "Refusé",
-    "expired": "Sans réponse"
+    "expired": "Sans réponse",
+    "help": {
+      "title": "Comment ça marche ?",
+      "write": "Écris ta demande dans la case du bas, puis appuie sur Entrée : Claude travaille sur ton PC et répond ici.",
+      "powershell": "Une ligne qui commence par ! lance une commande PowerShell sur le PC (ex. !dir).",
+      "folder": "Le dossier de travail (en haut, ou sous « Réglages » sur téléphone) est le dossier du PC où Claude travaille : choisis-le avec « Parcourir ».",
+      "mode": "Le mode d'autorisation dit ce que Claude peut faire sans te demander ; « Demander avant chaque action » est le plus prudent.",
+      "history": "Tes anciennes conversations sont dans « Historique »."
+    }
   },
   "folders": {
     "title": "Choisir le dossier de travail",
@@ -123,7 +130,40 @@
     "loading": "Chargement…",
     "empty": "Aucune conversation pour ce PC.",
     "delete": "Supprimer",
-    "confirmDelete": "Supprimer « {{title}} » ?",
+    "confirmDelete": "Supprimer « {{title}} » ?",
     "note": "Gardées 30 jours après le dernier message."
+  },
+  "theme": {
+    "toLight": "Passer en affichage clair",
+    "toDark": "Passer en affichage sombre"
+  },
+  "tips": {
+    "settings": "Afficher les réglages (dossier, mode, historique…)",
+    "agent": "Choisir le PC à piloter",
+    "workingDirectory": "Le dossier du PC dans lequel Claude travaille (ton projet)",
+    "browse": "Choisir le dossier dans la liste des dossiers du PC",
+    "permissionMode": "Mode d'autorisation : ce que Claude peut faire sans te demander",
+    "history": "Revoir ou rouvrir tes conversations précédentes avec Claude",
+    "newConversation": "Repartir de zéro : la conversation en cours reste dans l'Historique",
+    "closePowerShell": "Fermer la session PowerShell ouverte par les commandes « ! »",
+    "notifications": "Être prévenu sur ton téléphone quand Claude a besoin de toi",
+    "signOut": "Se déconnecter de Fabric"
+  },
+  "agentHelp": {
+    "open": "Que faire si le PC est hors ligne ?",
+    "title": "Ton PC est hors ligne",
+    "titleNoAgent": "Aucun PC relié",
+    "now": "État actuel :",
+    "noAgent": "Aucun PC n'est encore relié à ton compte : l'agent Fabric doit d'abord être installé sur le PC (voir agent/README.md).",
+    "what": "Fabric parle à Claude à travers un petit programme installé sur ton PC Windows : l'agent. Tant qu'il ne tourne pas, aucun message ne peut partir.",
+    "auto": "Normalement, il démarre tout seul quand tu ouvres ta session Windows (tâche planifiée « Fabric agent »).",
+    "restartTitle": "Le relancer à la main",
+    "restart1": "Sur le PC, ouvre PowerShell (menu Démarrer, tape « PowerShell »).",
+    "restart2": "Colle cette commande puis appuie sur Entrée :",
+    "restart3": "Attends quelques secondes : le point en haut de l'écran devient vert.",
+    "stillTitle": "Toujours hors ligne ?",
+    "still1": "Vérifie que le PC est allumé (pas en veille) et connecté à Internet.",
+    "still2": "Après une mise à jour de Fabric, l'agent doit aussi être mis à jour. Dans PowerShell, va dans le dossier Fabric du PC, puis lance :",
+    "close": "J'ai compris"
   }
 }
