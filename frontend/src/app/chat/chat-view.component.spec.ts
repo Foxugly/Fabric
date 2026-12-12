@@ -110,6 +110,19 @@ describe('ChatViewComponent', () => {
     expect(block.textContent).toContain('exit 1');
   });
 
+  it('shows PowerShell errors apart and copies the whole block', async () => {
+    const writes: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (text: string) => (writes.push(text), Promise.resolve()) },
+    });
+    const el = setup([{ id: 's', kind: 'shell', command: 'dir', output: 'a.txt', stderr: 'denied', state: 'done' }]);
+    expect(el.querySelector('.shell__stderr')?.textContent).toContain('denied');
+    expect(el.querySelector('.shell__output')?.textContent).not.toContain('denied');
+    (el.querySelector('.shell .link-button') as HTMLButtonElement).click();
+    expect(writes).toEqual(['a.txt\ndenied']);
+  });
+
   it('answers a pending permission with the buttons', () => {
     const el = setup([
       { id: 'p', kind: 'permission', requestId: 'r', tool: 'Bash', hint: 'rm x', decision: 'pending' },

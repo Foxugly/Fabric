@@ -9,6 +9,8 @@ export type ChatEntry =
       kind: 'shell';
       command: string;
       output: string;
+      /** PowerShell's error stream, shown apart (in red). */
+      stderr?: string;
       state: EntryState;
       exitCode?: number;
       error?: string;
@@ -34,8 +36,16 @@ export function newEntryId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-/** Streams a delta into a Claude bubble or a PowerShell block; a huge one keeps its tail. */
-export function appendText(log: ChatEntry[], id: string, delta: string): ChatEntry[] {
+/**
+ * Streams a delta into a Claude bubble or a PowerShell block (`stderr` goes to
+ * the block's error part); a huge one keeps its tail.
+ */
+export function appendText(
+  log: ChatEntry[],
+  id: string,
+  delta: string,
+  stream: 'stdout' | 'stderr' = 'stdout',
+): ChatEntry[] {
   return log.map((entry) => {
     if (entry.id !== id) {
       return entry;
@@ -44,7 +54,9 @@ export function appendText(log: ChatEntry[], id: string, delta: string): ChatEnt
       return { ...entry, text: keepTail(entry.text + delta, CHAT_LOG_MAX_CHARS) };
     }
     if (entry.kind === 'shell') {
-      return { ...entry, output: keepTail(entry.output + delta, CHAT_LOG_MAX_CHARS) };
+      return stream === 'stderr'
+        ? { ...entry, stderr: keepTail((entry.stderr ?? '') + delta, CHAT_LOG_MAX_CHARS) }
+        : { ...entry, output: keepTail(entry.output + delta, CHAT_LOG_MAX_CHARS) };
     }
     return entry;
   });
@@ -92,7 +104,7 @@ export function updateEntry(log: ChatEntry[], id: string, patch: Partial<ChatEnt
 function size(entry: ChatEntry): number {
   switch (entry.kind) {
     case 'shell':
-      return entry.command.length + entry.output.length;
+      return entry.command.length + entry.output.length + (entry.stderr?.length ?? 0);
     case 'permission':
       return entry.hint.length;
     default:
@@ -144,7 +156,12 @@ function isEntry(value: unknown): value is ChatEntry {
     case 'claude':
       return isString(e['text']) && isString(e['state']);
     case 'shell':
-      return isString(e['command']) && isString(e['output']) && isString(e['state']);
+      return (
+        isString(e['command']) &&
+        isString(e['output']) &&
+        isString(e['state']) &&
+        (e['stderr'] === undefined || isString(e['stderr']))
+      );
     case 'permission':
       return isString(e['requestId']) && isString(e['tool']) && isString(e['hint']) && isString(e['decision']);
     default:

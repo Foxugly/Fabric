@@ -13,7 +13,9 @@
     "agent": "PC",
     "permissionMode": "Modalità di autorizzazione di Claude",
     "newConversation": "Nuova conversazione",
-    "closePowerShell": "Chiudi PowerShell"
+    "closePowerShell": "Chiudi PowerShell",
+    "settings": "Impostazioni",
+    "hideSettings": "Nascondi"
   },
   "approval": {
     "allow": "Autorizza",
