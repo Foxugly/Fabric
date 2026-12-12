@@ -18,7 +18,7 @@
     "@angular/forms": "^22.3.3",
     "@angular/platform-browser": "^22.3.3",
     "@angular/router": "^22.3.3",
-    "@jsverse/transloco": "^8.4.0",
+    "@jsverse/transloco": "^8.4.1",
     "@openng/icons": "^1.0.0",
     "@openng/optimus-ui": "^2.2.1",
     "@openng/optimus-ui-themes": "^2.2.1",
