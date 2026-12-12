@@ -45,6 +45,7 @@ import {
 } from './claude-settings';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { LanguageSwitcherComponent } from './i18n/language-switcher.component';
+import { ThemeService } from './theme.service';
 
 /** Sign-in screens: password, then the mandatory second factor. */
 type LoginStep = 'password' | 'verify' | 'setup' | 'codes';
@@ -58,6 +59,17 @@ const FINAL_COMMAND_STATUSES = new Set<CommandStatus>([
 const TERMINAL_HISTORY_STORAGE_KEY = 'fabric.terminal.history';
 const TERMINAL_STATE_STORAGE_KEY = 'fabric.terminal.state';
 const TERMINAL_HISTORY_LIMIT = 200;
+/** Set once the « PC hors ligne » help popped up by itself, until the PC is back. */
+const AGENT_HELP_SHOWN_KEY = 'fabric.agentHelpShown';
+/** Starts the agent's scheduled task (agent/README.md). Same in every language. */
+export const AGENT_RESTART_COMMAND = 'Start-ScheduledTask -TaskName "Fabric agent"';
+/** Updates the agent, run from the Fabric folder (agent/README.md, « Mise à jour »). */
+export const AGENT_UPDATE_COMMAND = [
+  'git pull',
+  String.raw`agent\.venv\Scripts\pip install -e agent`,
+  'Stop-ScheduledTask -TaskName "Fabric agent"',
+  'Start-ScheduledTask -TaskName "Fabric agent"',
+].join('\n');
 
 const CLAUDE_PROVIDER = 'claude_code_local';
 const POWERSHELL_PROVIDER = 'windows_powershell';
@@ -83,8 +95,17 @@ interface PendingPermission {
           <div class="brand">
             <h1>{{ 'app.title' | transloco }}</h1>
             <div class="status-row">
-              <span class="status-dot" [ngClass]="selectedAgentStatus()"></span>
-              <span class="status-text">{{ 'status.' + selectedAgentStatus() | transloco }}</span>
+              <button
+                type="button"
+                class="status-button"
+                [title]="'agentHelp.open' | transloco"
+                [attr.aria-label]="('status.' + selectedAgentStatus() | transloco) + ' — ' + ('agentHelp.open' | transloco)"
+                (click)="openAgentHelp()"
+              >
+                <span class="status-dot" [ngClass]="selectedAgentStatus()"></span>
+                <span class="status-text">{{ 'status.' + selectedAgentStatus() | transloco }}</span>
+                <span class="status-help" *ngIf="agentOffline()" aria-hidden="true">?</span>
+              </button>
               <span class="separator" *ngIf="powerShellSessionId()">·</span>
               <span class="status-text" *ngIf="powerShellSessionId()">{{ 'status.sessionOpen' | transloco }}</span>
               <span class="separator" *ngIf="activeCommandId()">·</span>
@@ -94,6 +115,7 @@ interface PendingPermission {
               type="button"
               class="secondary-button controls-toggle"
               [attr.aria-expanded]="showControls()"
+              [title]="'tips.settings' | transloco"
               (click)="showControls.set(!showControls())"
             >
               {{ (showControls() ? 'toolbar.hideSettings' : 'toolbar.settings') | transloco }}
@@ -106,6 +128,7 @@ interface PendingPermission {
               [ngModel]="selectedAgentId()"
               (ngModelChange)="selectAgentById($event)"
               [disabled]="controlsLocked()"
+              [title]="'tips.agent' | transloco"
               [attr.aria-label]="'toolbar.agent' | transloco"
             >
               <option *ngFor="let agent of agents()" [ngValue]="agent.id">{{ agent.name }}</option>
@@ -115,12 +138,14 @@ interface PendingPermission {
               (ngModelChange)="workingDirectory.set($event)"
               [placeholder]="'toolbar.workingDirectoryPlaceholder' | transloco"
               [attr.aria-label]="'toolbar.workingDirectoryPlaceholder' | transloco"
+              [title]="'tips.workingDirectory' | transloco"
               [disabled]="controlsLocked()"
             />
             <button
               type="button"
               class="secondary-button"
               [disabled]="controlsLocked() || selectedAgent() === null || selectedAgentStatus() === 'offline'"
+              [title]="'tips.browse' | transloco"
               (click)="openFolderPicker()"
             >
               {{ 'toolbar.browse' | transloco }}
@@ -129,7 +154,7 @@ interface PendingPermission {
               [ngModel]="claudePermissionMode()"
               (ngModelChange)="claudePermissionMode.set($event)"
               [disabled]="controlsLocked()"
-              [title]="'toolbar.permissionMode' | transloco"
+              [title]="'tips.permissionMode' | transloco"
               [attr.aria-label]="'toolbar.permissionMode' | transloco"
             >
               <option *ngFor="let mode of permissionModes" [ngValue]="mode" [title]="mode">{{ 'mode.' + mode | transloco }}</option>
@@ -138,6 +163,7 @@ interface PendingPermission {
               type="button"
               class="secondary-button"
               [disabled]="controlsLocked() || selectedAgent() === null"
+              [title]="'tips.history' | transloco"
               (click)="openHistory()"
             >
               {{ 'toolbar.history' | transloco }}
@@ -145,6 +171,7 @@ interface PendingPermission {
             <button
               type="button"
               [disabled]="controlsLocked() || (entries().length === 0 && conversationId() === null)"
+              [title]="'tips.newConversation' | transloco"
               (click)="newConversation()"
             >
               {{ 'toolbar.newConversation' | transloco }}
@@ -154,6 +181,7 @@ interface PendingPermission {
               class="secondary-button"
               *ngIf="powerShellSessionId()"
               [disabled]="controlsLocked()"
+              [title]="'tips.closePowerShell' | transloco"
               (click)="closeSession()"
             >
               {{ 'toolbar.closePowerShell' | transloco }}
@@ -161,12 +189,20 @@ interface PendingPermission {
             <button
               type="button"
               class="secondary-button"
+              [title]="'tips.notifications' | transloco"
               (click)="showNotifications.set(true)"
             >
               {{ 'toolbar.notifications' | transloco }}
             </button>
+            <button
+              type="button"
+              class="secondary-button theme-toggle"
+              [title]="themeToggleLabel() | transloco"
+              [attr.aria-label]="themeToggleLabel() | transloco"
+              (click)="theme.toggle()"
+            ><span aria-hidden="true">{{ theme.theme() === 'dark' ? '☀' : '☾' }}</span></button>
             <app-language-switcher />
-            <button type="button" class="secondary-button" (click)="logout()">{{ 'toolbar.signOut' | transloco }}</button>
+            <button type="button" class="secondary-button" [title]="'tips.signOut' | transloco" (click)="logout()">{{ 'toolbar.signOut' | transloco }}</button>
           </div>
         </header>
 
@@ -228,6 +264,59 @@ interface PendingPermission {
           </footer>
         </section>
 
+        <div class="agent-help-scrim" *ngIf="agentHelpOpen()" (click)="closeAgentHelp()"></div>
+        <section
+          class="folder-picker agent-help"
+          *ngIf="agentHelpOpen()"
+          role="dialog"
+          aria-labelledby="agent-help-title"
+        >
+          <header class="folder-picker__head">
+            <strong id="agent-help-title">
+              {{ (agents().length === 0 ? 'agentHelp.titleNoAgent' : 'agentHelp.title') | transloco }}
+            </strong>
+            <span class="agent-help__state">
+              <span class="status-dot" [ngClass]="selectedAgentStatus()"></span>
+              {{ 'agentHelp.now' | transloco }} {{ 'status.' + selectedAgentStatus() | transloco }}
+            </span>
+          </header>
+          <div class="folder-picker__list agent-help__body">
+            <p *ngIf="agents().length === 0">{{ 'agentHelp.noAgent' | transloco }}</p>
+            <p>{{ 'agentHelp.what' | transloco }}</p>
+            <p>{{ 'agentHelp.auto' | transloco }}</p>
+            <h3>{{ 'agentHelp.restartTitle' | transloco }}</h3>
+            <ol>
+              <li>{{ 'agentHelp.restart1' | transloco }}</li>
+              <li>
+                {{ 'agentHelp.restart2' | transloco }}
+                <span class="agent-help__command">
+                  <code>{{ restartCommand }}</code>
+                  <button type="button" class="secondary-button" (click)="copyAgentCommand('restart', restartCommand)">
+                    {{ (agentHelpCopied() === 'restart' ? 'chat.copied' : 'chat.copy') | transloco }}
+                  </button>
+                </span>
+              </li>
+              <li>{{ 'agentHelp.restart3' | transloco }}</li>
+            </ol>
+            <h3>{{ 'agentHelp.stillTitle' | transloco }}</h3>
+            <ul>
+              <li>{{ 'agentHelp.still1' | transloco }}</li>
+              <li>
+                {{ 'agentHelp.still2' | transloco }}
+                <span class="agent-help__command">
+                  <code>{{ updateCommand }}</code>
+                  <button type="button" class="secondary-button" (click)="copyAgentCommand('update', updateCommand)">
+                    {{ (agentHelpCopied() === 'update' ? 'chat.copied' : 'chat.copy') | transloco }}
+                  </button>
+                </span>
+              </li>
+            </ul>
+          </div>
+          <footer class="folder-picker__actions">
+            <button type="button" (click)="closeAgentHelp()">{{ 'agentHelp.close' | transloco }}</button>
+          </footer>
+        </section>
+
         <section
           class="folder-picker"
           *ngIf="folderPicker() as picker"
@@ -281,6 +370,13 @@ interface PendingPermission {
 
       <ng-template #loginView>
         <div class="login-shell">
+          <button
+            type="button"
+            class="secondary-button theme-toggle login-theme-toggle"
+            [title]="themeToggleLabel() | transloco"
+            [attr.aria-label]="themeToggleLabel() | transloco"
+            (click)="theme.toggle()"
+          ><span aria-hidden="true">{{ theme.theme() === 'dark' ? '☀' : '☾' }}</span></button>
           <section class="login-panel">
             <form *ngIf="loginStep() === 'password'" (ngSubmit)="submitLogin()">
               <h2>{{ 'login.signIn' | transloco }}</h2>
@@ -413,19 +509,19 @@ interface PendingPermission {
   styles: [`
     .shell {
       min-height: 100vh;
-      background: #0b1015;
-      color: #d9e2ec;
+      background: var(--bg-deep);
+      color: var(--text-soft);
     }
 
     .topbar {
       min-height: 76px;
       padding: 14px 18px;
-      border-bottom: 1px solid #1f2a37;
+      border-bottom: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 16px;
-      background: #0f1419;
+      background: var(--bg);
     }
 
     .brand,
@@ -455,7 +551,7 @@ interface PendingPermission {
     }
 
     .status-row {
-      color: #94a3b8;
+      color: var(--muted);
       font-size: 13px;
       white-space: nowrap;
     }
@@ -464,27 +560,145 @@ interface PendingPermission {
       width: 9px;
       height: 9px;
       border-radius: 999px;
-      background: #64748b;
+      background: var(--dot-idle);
       display: inline-block;
     }
 
     .status-dot.online,
     .status-dot.busy {
-      background: #22c55e;
+      background: var(--dot-ok);
     }
 
     .status-dot.connecting {
-      background: #f59e0b;
+      background: var(--dot-warn);
     }
 
     .status-dot.error,
     .status-dot.offline,
     .status-dot.disabled {
-      background: #ef4444;
+      background: var(--dot-bad);
     }
 
     .separator {
-      color: #475569;
+      color: var(--faint);
+    }
+
+    /* The status is a button: it opens the « PC hors ligne » help. */
+    .status-row .status-button {
+      height: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 2px 6px;
+      margin-left: -6px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: inherit;
+      font-size: 13px;
+    }
+
+    .status-row .status-button:hover,
+    .status-row .status-button:focus-visible {
+      border-color: var(--border-strong);
+      color: var(--text-strong);
+    }
+
+    .status-help {
+      display: inline-grid;
+      place-items: center;
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      background: var(--dot-bad);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .theme-toggle {
+      width: 40px;
+      padding: 0;
+      font-size: 18px;
+      line-height: 1;
+    }
+
+    .login-theme-toggle {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+    }
+
+    .agent-help-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 899;
+      background: var(--scrim);
+    }
+
+    .folder-picker.agent-help {
+      width: min(calc(100vw - 24px), 560px);
+      max-height: min(86dvh, 720px);
+    }
+
+    .agent-help__state {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .folder-picker .agent-help__body {
+      padding: 4px 16px 12px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text-soft);
+    }
+
+    .agent-help__body p {
+      margin: 8px 0 0;
+    }
+
+    .agent-help__body h3 {
+      margin: 14px 0 4px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-strong);
+    }
+
+    .agent-help__body ol,
+    .agent-help__body ul {
+      margin: 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .agent-help__command {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .agent-help__command code {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--code-bg);
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12.5px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .agent-help__command button {
+      flex: none;
+      height: 34px;
     }
 
     .controls {
@@ -497,8 +711,8 @@ interface PendingPermission {
     button {
       height: 40px;
       border-radius: 8px;
-      border: 1px solid #25384a;
-      background: #111827;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
       color: inherit;
       padding: 0 12px;
       font: inherit;
@@ -510,9 +724,9 @@ interface PendingPermission {
 
     button {
       cursor: pointer;
-      background: #1d4ed8;
-      border-color: #3267c3;
-      color: #f8fbff;
+      background: var(--accent);
+      border-color: var(--accent-border);
+      color: var(--on-accent);
     }
 
     button:disabled {
@@ -521,8 +735,9 @@ interface PendingPermission {
     }
 
     .secondary-button {
-      background: #1f2937;
-      border-color: #374151;
+      background: var(--surface-2);
+      border-color: var(--border-2);
+      color: var(--on-secondary);
     }
 
     /* Signed in: the page never scrolls, the conversation does (input stays in view). */
@@ -553,10 +768,10 @@ interface PendingPermission {
       max-height: min(70dvh, 560px);
       display: flex;
       flex-direction: column;
-      background: #0f1419;
-      border: 1px solid #25384a;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
       border-radius: 10px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 12px 32px var(--shadow);
     }
 
     .folder-picker__head {
@@ -564,13 +779,13 @@ interface PendingPermission {
       flex-direction: column;
       gap: 4px;
       padding: 12px 14px;
-      border-bottom: 1px solid #1f2a37;
+      border-bottom: 1px solid var(--border);
     }
 
     .folder-picker__path {
       font-family: Consolas, "Courier New", monospace;
       font-size: 12.5px;
-      color: #93c5fd;
+      color: var(--link);
       overflow-wrap: anywhere;
     }
 
@@ -590,23 +805,23 @@ interface PendingPermission {
       background: transparent;
       border: none;
       border-radius: 6px;
-      color: #e5edf5;
+      color: var(--text-strong);
       overflow-wrap: anywhere;
     }
 
     .folder-picker .folder-picker__item:hover:not(:disabled) {
-      background: #1f2937;
+      background: var(--surface-2);
     }
 
     .folder-picker__note,
     .folder-picker__error {
       margin: 8px 10px;
       font-size: 13px;
-      color: #8b9bb0;
+      color: var(--muted-2);
     }
 
     .folder-picker__error {
-      color: #fca5a5;
+      color: var(--danger-text);
       white-space: pre-wrap;
     }
 
@@ -626,7 +841,7 @@ interface PendingPermission {
     }
 
     .folder-picker .history-row__open--current {
-      background: #172554;
+      background: var(--selected);
     }
 
     .history-row__title {
@@ -635,7 +850,7 @@ interface PendingPermission {
 
     .history-row__date {
       font-size: 12px;
-      color: #8b9bb0;
+      color: var(--muted-2);
     }
 
     .history-row__delete {
@@ -644,19 +859,19 @@ interface PendingPermission {
       padding: 0;
       background: transparent;
       border: none;
-      color: #8b9bb0;
+      color: var(--muted-2);
     }
 
     .history-row__delete:hover:not(:disabled) {
-      color: #fca5a5;
-      background: #1f2937;
+      color: var(--danger-text);
+      background: var(--surface-2);
     }
 
     .history-note {
       flex: 1;
       align-self: center;
       font-size: 12px;
-      color: #8b9bb0;
+      color: var(--muted-2);
     }
 
     .folder-picker__actions {
@@ -664,7 +879,7 @@ interface PendingPermission {
       justify-content: flex-end;
       gap: 10px;
       padding: 10px 14px;
-      border-top: 1px solid #1f2a37;
+      border-top: 1px solid var(--border);
     }
 
     .runtime-error {
@@ -673,9 +888,9 @@ interface PendingPermission {
       bottom: 16px;
       z-index: 1000;
       width: min(calc(100vw - 32px), 760px);
-      background: #3a1d1d;
-      border: 1px solid #c53030;
-      color: #ffd7d7;
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      color: var(--danger-on);
       border-radius: 8px;
       padding: 12px;
     }
@@ -691,15 +906,15 @@ interface PendingPermission {
       min-height: 100vh;
       display: grid;
       place-items: center;
-      background: #0b1015;
+      background: var(--bg-deep);
     }
 
     .login-panel {
       width: min(100%, 380px);
       padding: 24px;
       border-radius: 10px;
-      background: #0f1419;
-      border: 1px solid #1f2a37;
+      background: var(--bg);
+      border: 1px solid var(--border);
     }
 
     .login-panel form,
@@ -715,7 +930,7 @@ interface PendingPermission {
 
     .login-hint {
       margin: 0;
-      color: #9ca3af;
+      color: var(--muted);
       font-size: 13px;
       line-height: 1.4;
     }
@@ -739,7 +954,7 @@ interface PendingPermission {
       display: block;
       padding: 8px;
       border-radius: 6px;
-      background: #111827;
+      background: var(--surface);
       font-family: Consolas, "Courier New", monospace;
       font-size: 13px;
       text-align: center;
@@ -764,7 +979,7 @@ interface PendingPermission {
       padding: 4px 0;
       background: transparent;
       border: none;
-      color: #93c5fd;
+      color: var(--link);
       font-size: 13px;
     }
 
@@ -799,17 +1014,17 @@ interface PendingPermission {
       place-items: center;
       background: transparent;
       border: none;
-      color: #9ca3af;
+      color: var(--muted);
       cursor: pointer;
     }
 
     .login-panel .password-toggle:hover,
     .login-panel .password-toggle:focus-visible {
-      color: #e5e7eb;
+      color: var(--text-strong);
     }
 
     .login-error {
-      color: #fca5a5;
+      color: var(--danger-text);
       font-size: 13px;
     }
 
@@ -865,6 +1080,7 @@ export class AppComponent implements OnDestroy {
   private readonly transloco = inject(TranslocoService);
   private readonly eventStreamService = inject(EventStreamService);
   private readonly runtimeErrorService = inject(RuntimeErrorService);
+  protected readonly theme = inject(ThemeService);
   private readonly chatView = viewChild(ChatViewComponent);
   private readonly subscriptions = new Subscription();
 
@@ -915,6 +1131,13 @@ export class AppComponent implements OnDestroy {
   readonly entries = signal<ChatEntry[]>(this.loadChatLog());
   /** Sent messages, oldest first, for ↑ / ↓ in the chat input. */
   readonly history = signal<string[]>(this.loadCommandHistory());
+  /** The agent list arrived at least once since sign-in (before that, « offline » means « unknown »). */
+  readonly agentsLoaded = signal(false);
+  /** The « PC hors ligne » help: what to do when the agent does not answer. */
+  readonly agentHelpOpen = signal(false);
+  readonly agentHelpCopied = signal<string | null>(null);
+  readonly restartCommand = AGENT_RESTART_COMMAND;
+  readonly updateCommand = AGENT_UPDATE_COMMAND;
 
   private activeCommandSawProgress = false;
   private activeCommandLastSequence = 0;
@@ -939,6 +1162,22 @@ export class AppComponent implements OnDestroy {
 
     effect(() => {
       this.persistTerminalState();
+    });
+
+    // Pops the help up once per offline spell (a reload does not repeat it);
+    // the status in the top bar reopens it.
+    effect(() => {
+      if (!this.agentsLoaded()) {
+        return;
+      }
+      if (!this.agentOffline()) {
+        this.forgetAgentHelpShown();
+        return;
+      }
+      if (!this.agentHelpWasShown()) {
+        this.rememberAgentHelpShown();
+        this.agentHelpOpen.set(true);
+      }
     });
 
     // Debounced: a streaming answer changes the log many times a second.
@@ -968,6 +1207,8 @@ export class AppComponent implements OnDestroy {
           this.activeEntryId.set(null);
           this.showNotifications.set(false);
           this.agents.set([]);
+          this.agentsLoaded.set(false);
+          this.agentHelpOpen.set(false);
           this.resetStreamingState();
           this.resumedTerminalState = false;
           // Messages and commands may hold secrets: nothing survives a sign-out
@@ -985,6 +1226,9 @@ export class AppComponent implements OnDestroy {
     this.subscriptions.add(
       this.agentService.agents$.subscribe((agents) => {
         this.agents.set(agents);
+        if (this.session() !== null) {
+          this.agentsLoaded.set(true);
+        }
         if (this.selectedAgentId() === null && agents.length > 0) {
           this.selectAgent(agents[0]);
           return;
@@ -1033,6 +1277,61 @@ export class AppComponent implements OnDestroy {
 
   selectedAgentStatus(): string {
     return this.selectedAgent()?.status ?? 'offline';
+  }
+
+  /** No PC at all, or the chosen one is not connected: nothing can be sent. */
+  agentOffline(): boolean {
+    return this.agents().length === 0 || this.selectedAgentStatus() === 'offline';
+  }
+
+  themeToggleLabel(): string {
+    return this.theme.theme() === 'dark' ? 'theme.toLight' : 'theme.toDark';
+  }
+
+  openAgentHelp(): void {
+    this.agentHelpOpen.set(true);
+  }
+
+  closeAgentHelp(): void {
+    this.agentHelpOpen.set(false);
+    this.agentHelpCopied.set(null);
+  }
+
+  copyAgentCommand(key: string, command: string): void {
+    void this.writeClipboard(command)
+      .then(() => {
+        this.agentHelpCopied.set(key);
+        globalThis.setTimeout(() => {
+          if (this.agentHelpCopied() === key) {
+            this.agentHelpCopied.set(null);
+          }
+        }, 1500);
+      })
+      .catch(() => undefined);
+  }
+
+  private agentHelpWasShown(): boolean {
+    try {
+      return globalThis.sessionStorage.getItem(AGENT_HELP_SHOWN_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  private rememberAgentHelpShown(): void {
+    try {
+      globalThis.sessionStorage.setItem(AGENT_HELP_SHOWN_KEY, '1');
+    } catch {
+      /* private browsing: it may pop up again after a reload, no more */
+    }
+  }
+
+  private forgetAgentHelpShown(): void {
+    try {
+      globalThis.sessionStorage.removeItem(AGENT_HELP_SHOWN_KEY);
+    } catch {
+      /* idem */
+    }
   }
 
   displayError(): string | null {

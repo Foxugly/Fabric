@@ -134,7 +134,7 @@ interface EventChoice {
     .scrim {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.6);
+      background: var(--scrim);
       z-index: 900;
     }
 
@@ -145,8 +145,8 @@ interface EventChoice {
       z-index: 901;
       overflow-y: auto;
       padding: 18px;
-      background: #0f1419;
-      border-left: 1px solid #1f2a37;
+      background: var(--bg);
+      border-left: 1px solid var(--border);
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -166,7 +166,7 @@ interface EventChoice {
     .intro,
     .muted {
       margin: 0;
-      color: #94a3b8;
+      color: var(--muted);
       font-size: 13px;
       line-height: 1.5;
     }
@@ -175,9 +175,9 @@ interface EventChoice {
       margin: 0;
       padding: 8px 10px;
       border-radius: 8px;
-      background: #3a1d1d;
-      border: 1px solid #c53030;
-      color: #ffd7d7;
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      color: var(--danger-on);
       font-size: 13px;
       overflow-wrap: anywhere;
     }
@@ -187,9 +187,9 @@ interface EventChoice {
       flex-direction: column;
       gap: 10px;
       padding: 12px;
-      border: 1px solid #25384a;
+      border: 1px solid var(--border-strong);
       border-radius: 10px;
-      background: #111827;
+      background: var(--surface);
     }
 
     .target__head {
@@ -207,8 +207,8 @@ interface EventChoice {
       font-size: 11px;
       padding: 2px 8px;
       border-radius: 999px;
-      background: #1d4ed8;
-      color: #f8fbff;
+      background: var(--accent);
+      color: var(--on-accent);
       white-space: nowrap;
     }
 
@@ -217,7 +217,7 @@ interface EventChoice {
       flex-direction: column;
       gap: 4px;
       font-size: 12px;
-      color: #94a3b8;
+      color: var(--muted);
     }
 
     input[type='text'],
@@ -228,16 +228,16 @@ interface EventChoice {
     input:not([type='checkbox']) {
       min-height: 40px;
       border-radius: 8px;
-      border: 1px solid #25384a;
-      background: #0b1015;
-      color: #d9e2ec;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-deep);
+      color: var(--text-soft);
       padding: 0 10px;
       font: inherit;
     }
 
     fieldset {
       margin: 0;
-      border: 1px solid #25384a;
+      border: 1px solid var(--border-strong);
       border-radius: 8px;
       padding: 10px;
       display: flex;
@@ -247,7 +247,7 @@ interface EventChoice {
 
     legend {
       font-size: 12px;
-      color: #94a3b8;
+      color: var(--muted);
       padding: 0 4px;
     }
 
@@ -268,7 +268,7 @@ interface EventChoice {
 
     .check em {
       display: block;
-      color: #7b8ea3;
+      color: var(--muted-2);
       font-size: 12px;
       font-style: normal;
     }
@@ -283,9 +283,9 @@ interface EventChoice {
       min-height: 40px;
       padding: 0 14px;
       border-radius: 8px;
-      border: 1px solid #3267c3;
-      background: #1d4ed8;
-      color: #f8fbff;
+      border: 1px solid var(--accent-border);
+      background: var(--accent);
+      color: var(--on-accent);
       font: inherit;
       cursor: pointer;
     }
@@ -296,13 +296,14 @@ interface EventChoice {
     }
 
     .ghost {
-      background: #1f2937;
-      border-color: #374151;
+      background: var(--surface-2);
+      border-color: var(--border-2);
+      color: var(--on-secondary);
     }
 
     .danger {
-      background: #b91c1c;
-      border-color: #d33;
+      background: var(--danger);
+      border-color: var(--danger-border-2);
     }
 
     .add {

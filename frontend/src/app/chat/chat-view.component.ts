@@ -49,7 +49,16 @@ export class MarkdownPipe implements PipeTransform {
     <div class="chat-log" #log (scroll)="onScroll()">
       <div class="chat-log__inner" #inner>
       @if (entries().length === 0) {
-        <p class="chat-empty">{{ 'chat.empty' | transloco }}</p>
+        <section class="chat-help" [attr.aria-label]="'chat.help.title' | transloco">
+          <h2 class="chat-help__title">{{ 'chat.help.title' | transloco }}</h2>
+          <ul class="chat-help__list">
+            <li>{{ 'chat.help.write' | transloco }}</li>
+            <li>{{ 'chat.help.powershell' | transloco }}</li>
+            <li>{{ 'chat.help.folder' | transloco }}</li>
+            <li>{{ 'chat.help.mode' | transloco }}</li>
+            <li>{{ 'chat.help.history' | transloco }}</li>
+          </ul>
+        </section>
       }
       @for (entry of entries(); track entry.id) {
         @switch (entry.kind) {
@@ -228,10 +237,38 @@ export class MarkdownPipe implements PipeTransform {
       gap: 12px;
     }
 
-    .chat-empty,
+    /* First visit: what to do here, in plain words. */
+    .chat-help {
+      align-self: center;
+      width: min(560px, 100%);
+      margin-top: 8px;
+      padding: 16px 18px;
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      background: var(--help-bg);
+      color: var(--text-soft);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .chat-help__title {
+      margin: 0 0 8px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-strong);
+    }
+
+    .chat-help__list {
+      margin: 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
     .notice {
       align-self: center;
-      color: #8b9bb0;
+      color: var(--muted-2);
       font-size: 13px;
       text-align: center;
       white-space: pre-wrap;
@@ -247,8 +284,8 @@ export class MarkdownPipe implements PipeTransform {
 
     .msg--user {
       align-self: flex-end;
-      background: #1d4ed8;
-      color: #f8fbff;
+      background: var(--accent);
+      color: var(--on-accent);
     }
 
     .msg__plain {
@@ -258,9 +295,9 @@ export class MarkdownPipe implements PipeTransform {
 
     .msg--claude {
       align-self: flex-start;
-      background: #111827;
-      border: 1px solid #1f2a37;
-      color: #e5edf5;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-strong);
     }
 
     .msg--claude p,
@@ -284,14 +321,14 @@ export class MarkdownPipe implements PipeTransform {
     .permission__hint {
       font-family: Consolas, "Courier New", monospace;
       font-size: 12.5px;
-      background: #0b1220;
+      background: var(--code-bg);
       border-radius: 4px;
       padding: 1px 4px;
     }
 
     .code {
       margin: 0 0 8px;
-      border: 1px solid #25384a;
+      border: 1px solid var(--border-strong);
       border-radius: 8px;
       overflow: hidden;
     }
@@ -301,15 +338,15 @@ export class MarkdownPipe implements PipeTransform {
       justify-content: space-between;
       align-items: center;
       padding: 2px 10px;
-      background: #0b1220;
-      color: #8b9bb0;
+      background: var(--code-bg);
+      color: var(--muted-2);
       font-size: 12px;
     }
 
     .code pre {
       margin: 0;
       padding: 10px 12px;
-      background: #05080c;
+      background: var(--pre-bg);
       overflow-x: auto;
     }
 
@@ -321,12 +358,12 @@ export class MarkdownPipe implements PipeTransform {
 
     .msg__thinking,
     .msg__muted {
-      color: #8b9bb0;
+      color: var(--muted-2);
       font-style: italic;
     }
 
     .msg__error {
-      color: #fca5a5;
+      color: var(--danger-text);
       white-space: pre-wrap;
     }
 
@@ -338,7 +375,7 @@ export class MarkdownPipe implements PipeTransform {
     .link-button {
       background: none;
       border: none;
-      color: #93c5fd;
+      color: var(--link);
       cursor: pointer;
       font: inherit;
       font-size: 12px;
@@ -348,13 +385,13 @@ export class MarkdownPipe implements PipeTransform {
 
     .shell {
       align-self: stretch;
-      background: #1a1f26;
-      border: 1px solid #2f3742;
+      background: var(--shell-bg);
+      border: 1px solid var(--shell-border);
       border-radius: 8px;
       padding: 8px 12px;
       font-family: Consolas, "Courier New", monospace;
       font-size: 12.5px;
-      color: #d4d9e0;
+      color: var(--shell-text);
     }
 
     .shell__head {
@@ -365,7 +402,7 @@ export class MarkdownPipe implements PipeTransform {
     }
 
     .shell__command {
-      color: #93c5fd;
+      color: var(--link);
       overflow-wrap: anywhere;
     }
 
@@ -373,7 +410,7 @@ export class MarkdownPipe implements PipeTransform {
       margin: 6px 0 0;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
-      color: #fca5a5;
+      color: var(--danger-text);
     }
 
     .shell__output {
@@ -383,15 +420,15 @@ export class MarkdownPipe implements PipeTransform {
     }
 
     .shell__exit {
-      color: #fbbf24;
+      color: var(--warn-text);
     }
 
     .permission {
       align-self: stretch;
       padding: 12px 14px;
       border-radius: 10px;
-      background: #2b2410;
-      border: 1px solid #b78a2b;
+      background: var(--perm-bg);
+      border: 1px solid var(--perm-border);
       display: flex;
       flex-wrap: wrap;
       gap: 12px;
@@ -412,11 +449,11 @@ export class MarkdownPipe implements PipeTransform {
 
     .permission__title {
       font-weight: 600;
-      color: #ffd98a;
+      color: var(--perm-title);
     }
 
     .permission__hint {
-      color: #d8c9a4;
+      color: var(--perm-text);
       overflow-wrap: anywhere;
     }
 
@@ -432,22 +469,22 @@ export class MarkdownPipe implements PipeTransform {
       min-width: 116px;
       font-weight: 600;
       border-radius: 8px;
-      color: #f8fbff;
+      color: var(--on-accent);
       cursor: pointer;
     }
 
     .permission__allow {
-      background: #15803d;
-      border: 1px solid #1a9c4b;
+      background: var(--success);
+      border: 1px solid var(--success-border);
     }
 
     .permission__deny {
-      background: #b91c1c;
-      border: 1px solid #d33;
+      background: var(--danger);
+      border: 1px solid var(--danger-border-2);
     }
 
     .permission__verdict {
-      color: #d8c9a4;
+      color: var(--perm-text);
     }
 
     .chat-input {
@@ -455,8 +492,8 @@ export class MarkdownPipe implements PipeTransform {
       gap: 10px;
       align-items: flex-end;
       padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
-      border-top: 1px solid #1f2a37;
-      background: #0b1016;
+      border-top: 1px solid var(--border);
+      background: var(--bg-deep);
     }
 
     .chat-input__text {
@@ -465,8 +502,8 @@ export class MarkdownPipe implements PipeTransform {
       min-height: 44px;
       max-height: 40vh;
       border-radius: 8px;
-      border: 1px solid #25384a;
-      background: #111827;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
       color: inherit;
       padding: 10px 12px;
       font: inherit;
@@ -484,17 +521,18 @@ export class MarkdownPipe implements PipeTransform {
       font: inherit;
       font-weight: 600;
       cursor: pointer;
-      color: #f8fbff;
+      color: var(--on-accent);
     }
 
     .chat-input__send {
-      background: #1d4ed8;
-      border: 1px solid #3267c3;
+      background: var(--accent);
+      border: 1px solid var(--accent-border);
     }
 
-    .chat-input__stop {
-      background: #1f2937;
-      border: 1px solid #374151;
+    .chat-input__actions .chat-input__stop {
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      color: var(--on-secondary);
     }
 
     .chat-input__actions button:disabled {
