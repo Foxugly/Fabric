@@ -8,12 +8,12 @@
   },
   "toolbar": {
     "workingDirectoryPlaceholder": "Répertoire de travail (ex. C:\\Projects\\mon-depot)",
-    "open": "Ouvrir",
-    "close": "Fermer",
-    "cancel": "Annuler",
-    "copyOutput": "Copier la sortie",
     "notifications": "Notifications",
-    "signOut": "Se déconnecter"
+    "signOut": "Se déconnecter",
+    "agent": "PC",
+    "permissionMode": "Mode d'autorisation de Claude",
+    "newConversation": "Nouvelle conversation",
+    "closePowerShell": "Fermer PowerShell"
   },
   "approval": {
     "allow": "Autoriser",
@@ -75,5 +75,21 @@
   },
   "language": {
     "switch": "Changer de langue"
+  },
+  "chat": {
+    "empty": "Écris à Claude. Une ligne qui commence par ! lance une commande PowerShell.",
+    "placeholder": "Écris à Claude… (! = commande PowerShell)",
+    "reasonPlaceholder": "Raison du refus (facultatif), puis Entrée",
+    "send": "Envoyer",
+    "stop": "Stop",
+    "thinking": "Claude réfléchit…",
+    "failed": "Échec",
+    "stopped": "Interrompu",
+    "copy": "Copier",
+    "copied": "Copié",
+    "permissionAsk": "Claude demande l'autorisation : {{tool}}",
+    "allowed": "Autorisé",
+    "denied": "Refusé",
+    "expired": "Sans réponse"
   }
 }

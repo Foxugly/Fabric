@@ -46,22 +46,17 @@ processus `claude` attend la réponse de son outil MCP.
 
 ## Utilisation
 
-Le mode de permission par défaut du terminal est `bypassPermissions` : le pont
-n'intervient pas. Il sert dès que le mode est `default` (`claude:mode default`),
-c'est-à-dire : demander. Quand Claude a besoin d'un outil, le terminal affiche
+Le mode de permission par défaut du chat est `bypassPermissions` : le pont
+n'intervient pas. Il sert dès que le mode est `default` (choisi dans la barre du
+haut), c'est-à-dire : demander. Quand Claude a besoin d'un outil, une carte
+« Claude demande l'autorisation : <outil> » apparaît dans la conversation, avec
+**Autoriser** / **Refuser** ; un message tapé pendant l'attente devient la raison
+du refus. La raison d'un refus est transmise à Claude, qui en tient compte pour
+la suite du tour.
 
-```text
-[?] Claude requests permission: Write — C:\Projects\demo\hello.txt
-    allow           - run it
-    deny [reason]   - refuse and tell Claude why
-```
-
-et l'invite passe à `allow / deny ?`. La raison d'un refus est transmise à
-Claude, qui en tient compte pour la suite du tour.
-
-Pour ne plus être interrompu : `claude:mode acceptEdits` (les modifications de
-fichiers passent sans demande). Pour un tour strictement en lecture :
-`claude:mode plan`.
+Pour ne plus être interrompu : le mode `acceptEdits` (les modifications de
+fichiers passent sans demande). Pour un tour strictement en lecture : le mode
+`plan`.
 
 ## Choix de conception
 
@@ -86,12 +81,12 @@ attente (`fail_pending`).
 ## Limites connues
 
 - Le `timeout_seconds` du tour couvre **à la fois** le travail de Claude et le
-  temps de réflexion humain. Le terminal envoie 1200 s ; au-delà, le tour échoue.
+  temps de réflexion humain. Le chat envoie 1200 s ; au-delà, le tour échoue.
   Côté serveur, `started_at` est réinitialisé à la réponse pour que le reaper ne
   compte pas l'attente, mais le processus `claude`, lui, garde son échéance.
 - Une commande en `waiting_user_action` n'est jamais expirée par le temps : elle
   se termine par une réponse, une annulation, ou la déconnexion de l'agent.
-- Une seule question à la fois est affichée dans le terminal. Claude Code
+- Une seule question à la fois attend une réponse dans le chat. Claude Code
   sérialise ses demandes d'autorisation, donc c'est suffisant en pratique.
 - `bypassPermissions` court-circuite entièrement le pont, par construction.
 - La politique locale de l'agent ([agent/README.md](../agent/README.md)) refuse

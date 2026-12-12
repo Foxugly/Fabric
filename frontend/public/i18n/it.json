@@ -8,12 +8,12 @@
   },
   "toolbar": {
     "workingDirectoryPlaceholder": "Cartella di lavoro (es. C:\\Projects\\mio-repo)",
-    "open": "Apri",
-    "close": "Chiudi",
-    "cancel": "Annulla",
-    "copyOutput": "Copia l'output",
     "notifications": "Notifiche",
-    "signOut": "Esci"
+    "signOut": "Esci",
+    "agent": "PC",
+    "permissionMode": "Modalità di autorizzazione di Claude",
+    "newConversation": "Nuova conversazione",
+    "closePowerShell": "Chiudi PowerShell"
   },
   "approval": {
     "allow": "Autorizza",
@@ -75,5 +75,21 @@
   },
   "language": {
     "switch": "Cambia lingua"
+  },
+  "chat": {
+    "empty": "Scrivi a Claude. Una riga che inizia con ! esegue un comando PowerShell.",
+    "placeholder": "Scrivi a Claude… (! = comando PowerShell)",
+    "reasonPlaceholder": "Motivo del rifiuto (facoltativo), poi Invio",
+    "send": "Invia",
+    "stop": "Stop",
+    "thinking": "Claude sta pensando…",
+    "failed": "Non riuscito",
+    "stopped": "Interrotto",
+    "copy": "Copia",
+    "copied": "Copiato",
+    "permissionAsk": "Claude chiede l'autorizzazione: {{tool}}",
+    "allowed": "Autorizzato",
+    "denied": "Rifiutato",
+    "expired": "Nessuna risposta"
   }
 }

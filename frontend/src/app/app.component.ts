@@ -3,7 +3,6 @@ import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   HostListener,
   OnDestroy,
   effect,
@@ -13,7 +12,6 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom, Subscription } from 'rxjs';
-import { Terminal, TerminalModule, TerminalService } from '@openng/optimus-ui/terminal';
 
 import { Agent, AuthSession, Command, CommandStatus, FabricEvent } from './models';
 import { NotificationsPanelComponent } from './notifications-panel.component';
@@ -23,7 +21,9 @@ import { AuthService, MfaSetup } from './services/auth.service';
 import { CommandService } from './services/command.service';
 import { EventStreamService } from './services/event-stream.service';
 import { RuntimeErrorService } from './services/runtime-error.service';
-import { routeTerminalLine } from './terminal-routing';
+import { routeChatLine } from './chat/chat-input';
+import { CHAT_LOG_STORAGE_KEY, ChatEntry, appendText, capLog, loadLog, newEntryId, updateEntry } from './chat/chat-log';
+import { ChatViewComponent } from './chat/chat-view.component';
 import {
   CLAUDE_PERMISSION_MODES,
   CLAUDE_TIMEOUT_SECONDS,
@@ -45,8 +45,6 @@ const FINAL_COMMAND_STATUSES = new Set<CommandStatus>([
 const TERMINAL_HISTORY_STORAGE_KEY = 'fabric.terminal.history';
 const TERMINAL_STATE_STORAGE_KEY = 'fabric.terminal.state';
 const TERMINAL_HISTORY_LIMIT = 200;
-const TERMINAL_OUTPUT_MAX_CHARS = 120_000;
-const TERMINAL_OUTPUT_TRIM_MARKER = '[output trimmed]\n';
 
 const CLAUDE_PROVIDER = 'claude_code_local';
 const POWERSHELL_PROVIDER = 'windows_powershell';
@@ -64,10 +62,9 @@ interface PendingPermission {
 @Component({
   selector: 'fabric-root',
   standalone: true,
-  imports: [FormsModule, NgClass, NgFor, NgIf, NotificationsPanelComponent, TerminalModule, TranslocoPipe, LanguageSwitcherComponent],
-  providers: [TerminalService],
+  imports: [ChatViewComponent, FormsModule, NgClass, NgFor, NgIf, NotificationsPanelComponent, TranslocoPipe, LanguageSwitcherComponent],
   template: `
-    <div class="shell">
+    <div class="shell" [class.shell--app]="session() !== null">
       <ng-container *ngIf="session(); else loginView">
         <header class="topbar">
           <div class="brand">
@@ -88,6 +85,7 @@ interface PendingPermission {
               [ngModel]="selectedAgentId()"
               (ngModelChange)="selectAgentById($event)"
               [disabled]="controlsLocked()"
+              [attr.aria-label]="'toolbar.agent' | transloco"
             >
               <option *ngFor="let agent of agents()" [ngValue]="agent.id">{{ agent.name }}</option>
             </select>
@@ -95,38 +93,33 @@ interface PendingPermission {
               [ngModel]="workingDirectory()"
               (ngModelChange)="workingDirectory.set($event)"
               [placeholder]="'toolbar.workingDirectoryPlaceholder' | transloco"
+              [attr.aria-label]="'toolbar.workingDirectoryPlaceholder' | transloco"
               [disabled]="controlsLocked()"
             />
+            <select
+              [ngModel]="claudePermissionMode()"
+              (ngModelChange)="claudePermissionMode.set($event)"
+              [disabled]="controlsLocked()"
+              [title]="'toolbar.permissionMode' | transloco"
+              [attr.aria-label]="'toolbar.permissionMode' | transloco"
+            >
+              <option *ngFor="let mode of permissionModes" [ngValue]="mode">{{ mode }}</option>
+            </select>
             <button
               type="button"
-              [disabled]="controlsLocked() || selectedAgent() === null || selectedAgentStatus() === 'offline'"
-              (click)="openSession()"
+              [disabled]="controlsLocked() || entries().length === 0"
+              (click)="newConversation()"
             >
-              {{ 'toolbar.open' | transloco }}
+              {{ 'toolbar.newConversation' | transloco }}
             </button>
             <button
               type="button"
               class="secondary-button"
-              [disabled]="controlsLocked() || powerShellSessionId() === null"
+              *ngIf="powerShellSessionId()"
+              [disabled]="controlsLocked()"
               (click)="closeSession()"
             >
-              {{ 'toolbar.close' | transloco }}
-            </button>
-            <button
-              type="button"
-              class="secondary-button"
-              [disabled]="activeCommandId() === null"
-              (click)="cancelActiveCommand()"
-            >
-              {{ 'toolbar.cancel' | transloco }}
-            </button>
-            <button
-              type="button"
-              class="secondary-button"
-              [disabled]="!hasTerminalOutput()"
-              (click)="copyTerminalOutput()"
-            >
-              {{ 'toolbar.copyOutput' | transloco }}
+              {{ 'toolbar.closePowerShell' | transloco }}
             </button>
             <button
               type="button"
@@ -140,41 +133,16 @@ interface PendingPermission {
           </div>
         </header>
 
-        <!--
-          A pending approval blocks a turn on the machine, so it gets a card of
-          its own rather than a line in the scrollback: on a phone, typing
-          "allow" against autocorrect is hostile, and this is the gesture the
-          operator makes most often.
-        -->
-        <section class="permission" *ngIf="pendingPermission() as pending">
-          <div class="permission__what">
-            <span class="permission__tool">{{ pending.toolName }}</span>
-            <span class="permission__hint" *ngIf="permissionHint() as hint">{{ hint }}</span>
-          </div>
-          <div class="permission__actions">
-            <button
-              type="button"
-              class="permission__allow"
-              [disabled]="decidingPermission()"
-              (click)="decidePermission(true)"
-            >{{ 'approval.allow' | transloco }}</button>
-            <button
-              type="button"
-              class="permission__deny"
-              [disabled]="decidingPermission()"
-              (click)="decidePermission(false)"
-            >{{ 'approval.deny' | transloco }}</button>
-          </div>
-        </section>
-
-        <main class="terminal-shell">
-          <p-terminal
-            *ngIf="terminalMounted()"
-            [welcomeMessage]="welcomeMessage"
-            [prompt]="terminalPrompt()"
-            styleClass="fabric-terminal"
-            [ngClass]="{ 'foreground-running': shouldHidePromptWhileRunning() }"
-            [style]="{ height: 'calc(100vh - 116px)' }"
+        <main class="chat-shell">
+          <fabric-chat-view
+            [entries]="entries()"
+            [busy]="activeCommandId() !== null || pendingAction()"
+            [disabled]="selectedAgent() === null"
+            [deciding]="decidingPermission()"
+            [history]="history()"
+            (send)="onSend($event)"
+            (decide)="decidePermission($event.allowed, $event.reason)"
+            (cancel)="cancelActiveCommand()"
           />
         </main>
 
@@ -433,110 +401,22 @@ interface PendingPermission {
       border-color: #374151;
     }
 
-    .terminal-shell {
-      padding: 18px;
-    }
-
-    :host ::ng-deep .fabric-terminal {
-      border: 1px solid #1f2a37;
-      background: #05080c;
-      border-radius: 10px;
+    /* Signed in: the page never scrolls, the conversation does (input stays in view). */
+    .shell--app {
+      height: 100dvh;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
       overflow: hidden;
     }
 
-    :host ::ng-deep .fabric-terminal .p-terminal-content {
-      background: #05080c;
-      color: #d4f4dd;
-      font-family: Consolas, "Courier New", monospace;
-      font-size: 13px;
-      line-height: 1.5;
-      padding: 16px;
-      overflow: auto;
-      user-select: text;
+    .shell--app .topbar {
+      flex: none;
     }
 
-    :host ::ng-deep .fabric-terminal .p-terminal-prompt {
-      color: #60a5fa;
-    }
-
-    :host ::ng-deep .fabric-terminal.foreground-running .p-terminal-prompt {
-      display: none;
-    }
-
-    :host ::ng-deep .fabric-terminal .p-terminal-command {
-      color: #f8fafc;
-    }
-
-    :host ::ng-deep .fabric-terminal .p-terminal-command-response {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      user-select: text;
-    }
-
-    :host ::ng-deep .fabric-terminal .p-terminal-command-response::selection,
-    :host ::ng-deep .fabric-terminal .p-terminal-command-value::selection,
-    :host ::ng-deep .fabric-terminal .p-terminal-welcome-message::selection {
-      background: rgba(96, 165, 250, 0.35);
-    }
-
-    :host ::ng-deep .fabric-terminal .p-terminal-command-value,
-    :host ::ng-deep .fabric-terminal .p-terminal-welcome-message {
-      user-select: text;
-    }
-
-    .permission {
-      margin: 0 18px;
-      padding: 12px 14px;
-      border-radius: 10px;
-      background: #2b2410;
-      border: 1px solid #b78a2b;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .permission__what {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      min-width: 0;
-    }
-
-    .permission__tool {
-      font-weight: 600;
-      color: #ffd98a;
-    }
-
-    .permission__hint {
-      font-family: Consolas, "Courier New", monospace;
-      font-size: 12px;
-      color: #d8c9a4;
-      overflow-wrap: anywhere;
-    }
-
-    .permission__actions {
-      display: flex;
-      gap: 10px;
-    }
-
-    /* Comfortable touch targets: this is answered from a phone. */
-    .permission__allow,
-    .permission__deny {
-      min-height: 44px;
-      min-width: 116px;
-      font-weight: 600;
-    }
-
-    .permission__allow {
-      background: #15803d;
-      border-color: #1a9c4b;
-    }
-
-    .permission__deny {
-      background: #b91c1c;
-      border-color: #d33;
+    .chat-shell {
+      flex: 1;
+      min-height: 0;
     }
 
     .runtime-error {
@@ -700,10 +580,6 @@ interface PendingPermission {
       input {
         width: 100%;
       }
-
-      :host ::ng-deep .fabric-terminal {
-        height: calc(100vh - 180px) !important;
-      }
     }
   `],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -714,10 +590,10 @@ export class AppComponent implements OnDestroy {
   private readonly commandService = inject(CommandService);
   private readonly eventStreamService = inject(EventStreamService);
   private readonly runtimeErrorService = inject(RuntimeErrorService);
-  private readonly terminalService = inject(TerminalService);
-  private readonly terminal = viewChild(Terminal);
-  private readonly hostElement = inject(ElementRef<HTMLElement>);
+  private readonly chatView = viewChild(ChatViewComponent);
   private readonly subscriptions = new Subscription();
+
+  readonly permissionModes = [...CLAUDE_PERMISSION_MODES];
 
   readonly session = signal<AuthSession | null>(this.authService.currentSession);
   readonly runtimeError = signal<string | null>(null);
@@ -728,8 +604,9 @@ export class AppComponent implements OnDestroy {
   readonly workingDirectory = signal('');
   readonly pendingAction = signal(false);
   readonly activeCommandId = signal<string | null>(null);
+  /** The chat entry (Claude bubble or PowerShell block) the active command writes into. */
+  readonly activeEntryId = signal<string | null>(null);
   readonly terminalError = signal('');
-  readonly terminalMounted = signal(true);
   readonly loginUsername = signal('');
   readonly loginPassword = signal('');
   readonly showPassword = signal(false);
@@ -746,21 +623,15 @@ export class AppComponent implements OnDestroy {
   readonly mfaBusy = signal(false);
   readonly claudeSessionId = signal<string | null>(null);
   readonly claudePermissionMode = signal(DEFAULT_CLAUDE_PERMISSION_MODE);
-  /** `claude:on`: every line goes to Claude without the `claude` prefix. */
-  readonly claudeMode = signal(false);
   readonly pendingPermission = signal<PendingPermission | null>(null);
   readonly decidingPermission = signal(false);
   readonly showNotifications = signal(false);
+  readonly entries = signal<ChatEntry[]>(this.loadChatLog());
+  /** Sent messages, oldest first, for ↑ / ↓ in the chat input. */
+  readonly history = signal<string[]>(this.loadCommandHistory());
 
   private activeCommandSawProgress = false;
   private activeCommandLastSequence = 0;
-  private stdoutBuffer = '';
-  private stderrBuffer = '';
-  private renderedResponse = '';
-  private commandHistory = this.loadCommandHistory();
-  private historyIndex: number | null = null;
-  private historyDraft = '';
-  private shouldAutoScroll = true;
   private resumedTerminalState = false;
 
   constructor() {
@@ -776,6 +647,10 @@ export class AppComponent implements OnDestroy {
       this.persistTerminalState();
     });
 
+    effect(() => {
+      this.persistChatLog(this.entries());
+    });
+
     this.subscriptions.add(
       this.authService.session$.subscribe((session) => {
         this.session.set(session);
@@ -785,17 +660,16 @@ export class AppComponent implements OnDestroy {
           this.selectedAgent.set(null);
           this.powerShellSessionId.set(null);
           this.claudeSessionId.set(null);
-          this.claudeMode.set(false);
           this.activeCommandId.set(null);
+          this.activeEntryId.set(null);
           this.showNotifications.set(false);
           this.agents.set([]);
           this.resetStreamingState();
           this.resumedTerminalState = false;
-          // Typed commands may hold secrets: nothing survives a sign-out
+          // Messages and commands may hold secrets: nothing survives a sign-out
           // (AuthService.clearSession wipes the stored copies).
-          this.commandHistory = [];
-          this.historyIndex = null;
-          this.historyDraft = '';
+          this.entries.set([]);
+          this.history.set([]);
           return;
         }
 
@@ -827,12 +701,6 @@ export class AppComponent implements OnDestroy {
         this.handleRealtimeEvent(event);
       }),
     );
-
-    this.subscriptions.add(
-      this.terminalService.commandHandler.subscribe((command) => {
-        void this.handleTerminalCommand(command);
-      }),
-    );
   }
 
   ngOnDestroy(): void {
@@ -841,20 +709,8 @@ export class AppComponent implements OnDestroy {
 
   @HostListener('window:keydown', ['$event'])
   onWindowKeydown(event: KeyboardEvent): void {
-    if (this.isTerminalInputFocused() && event.key === 'ArrowUp') {
-      event.preventDefault();
-      this.navigateHistory(-1);
-      return;
-    }
-
-    if (this.isTerminalInputFocused() && event.key === 'ArrowDown') {
-      event.preventDefault();
-      this.navigateHistory(1);
-      return;
-    }
-
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') {
-      if (this.hasSelectedTerminalText()) {
+      if (this.hasSelectedText()) {
         return;
       }
       if (this.activeCommandId() !== null) {
@@ -872,44 +728,8 @@ export class AppComponent implements OnDestroy {
     return this.selectedAgent()?.status ?? 'offline';
   }
 
-  get welcomeMessage(): string {
-    const commands = ['clear', 'help', 'open', 'close', 'cancel', 'exit'];
-    return [
-      'Fabric terminal',
-      `Agent: ${this.selectedAgent()?.name ?? 'none'}`,
-      `PowerShell session: ${this.powerShellSessionId() === null ? 'closed' : this.promptPath()}`,
-      `Local commands: ${commands.join(', ')}`,
-      'Claude Code: claude <prompt> · claude:on / claude:off · claude:status · claude:new · claude:mode <mode>',
-      'Ctrl+C cancels the active remote command.',
-    ].join('\n');
-  }
-
-  terminalPrompt(): string {
-    if (this.pendingPermission() !== null) {
-      return 'allow / deny ?';
-    }
-    const target = this.claudeMode()
-      ? 'claude'
-      : this.powerShellSessionId() === null ? 'closed' : this.promptPath();
-    const claudeMarker = this.claudeSessionId() === null ? '' : ':claude';
-    if (this.activeCommandId() !== null) {
-      return `fabric[${target}${claudeMarker}:running] $`;
-    }
-    return `fabric[${target}${claudeMarker}] $`;
-  }
-
-  shouldHidePromptWhileRunning(): boolean {
-    // Keep the prompt visible while a permission is pending: it is the only way
-    // to answer.
-    return this.activeCommandId() !== null && this.pendingPermission() === null;
-  }
-
   displayError(): string | null {
     return this.terminalError() || this.runtimeError();
-  }
-
-  hasTerminalOutput(): boolean {
-    return this.renderedResponse.length > 0;
   }
 
   submitLogin(): void {
@@ -1060,7 +880,6 @@ export class AppComponent implements OnDestroy {
     this.selectedAgentId.set(agent.id);
     this.selectedAgent.set(agent);
     this.terminalError.set('');
-    void this.resetTerminalView();
   }
 
   selectAgentById(agentId: string): void {
@@ -1070,19 +889,20 @@ export class AppComponent implements OnDestroy {
     this.powerShellSessionId.set(null);
     this.claudeSessionId.set(null);
     this.activeCommandId.set(null);
+    this.activeEntryId.set(null);
     this.resetStreamingState();
     this.terminalError.set('');
-    void this.resetTerminalView();
+    this.addNotice(`→ ${agent?.name ?? agentId}`);
   }
 
-  openSession(): void {
-    const agent = this.selectedAgent();
-    if (agent === null) {
+  /** Forgets the Claude session: the next message starts a new conversation. */
+  newConversation(): void {
+    if (this.controlsLocked()) {
       return;
     }
-    void this.runSessionCommand(agent, 'windows_powershell.session.create', {
-      working_directory: this.workingDirectory().trim() || undefined,
-    }, false);
+    this.claudeSessionId.set(null);
+    this.entries.set([]);
+    this.chatView()?.focus();
   }
 
   closeSession(): void {
@@ -1093,7 +913,7 @@ export class AppComponent implements OnDestroy {
     }
     void this.runSessionCommand(agent, 'windows_powershell.session.close', {
       session_id: sessionId,
-    }, false);
+    });
   }
 
   cancelActiveCommand(): void {
@@ -1104,21 +924,73 @@ export class AppComponent implements OnDestroy {
 
     this.commandService.cancelCommand(commandId).subscribe({
       error: (error) => {
-        const message = this.extractHttpError(error, 'Cancel failed');
-        this.terminalError.set(message);
-        this.sendTerminalResponse(message);
+        this.addNotice(this.extractHttpError(error, 'Cancel failed'));
       },
     });
   }
 
-  copyTerminalOutput(): void {
-    if (this.renderedResponse.length === 0) {
+  /** A message typed in the chat: Claude, or PowerShell for `!command`. */
+  onSend(text: string): void {
+    const line = routeChatLine(text);
+    if (line.kind === 'empty') {
+      return;
+    }
+    this.recordHistory(text.trim());
+    if (line.kind === 'claude') {
+      void this.sendToClaude(line.text);
+      return;
+    }
+    void this.runPowerShell(line.command);
+  }
+
+  private async sendToClaude(prompt: string): Promise<void> {
+    const entryId = newEntryId();
+    this.pushEntries(
+      { id: newEntryId(), kind: 'user', text: prompt },
+      { id: entryId, kind: 'claude', text: '', state: 'running' },
+    );
+    await this.startStreamingCommand(
+      CLAUDE_PROVIDER,
+      'claude_code_local.message.send',
+      this.buildClaudePayload(prompt),
+      CLAUDE_TIMEOUT_SECONDS,
+      'Claude command failed',
+      entryId,
+    );
+  }
+
+  private async runPowerShell(command: string): Promise<void> {
+    const entryId = newEntryId();
+    this.pushEntries({ id: entryId, kind: 'shell', command, output: '', state: 'running' });
+
+    // The session opens on demand, in the working directory, on the first `!`.
+    if (this.powerShellSessionId() === null) {
+      const agent = this.selectedAgent();
+      if (agent !== null) {
+        await this.runSessionCommand(agent, 'windows_powershell.session.create', {
+          working_directory: this.workingDirectory().trim() || undefined,
+        });
+      }
+    }
+    const sessionId = this.powerShellSessionId();
+    if (sessionId === null) {
+      this.entries.update((log) =>
+        updateEntry(log, entryId, {
+          state: 'failed',
+          error: this.terminalError() || 'PowerShell session unavailable',
+        }),
+      );
       return;
     }
 
-    void this.writeClipboard(this.renderedResponse).catch((error: unknown) => {
-      this.terminalError.set(this.extractHttpError(error, 'Copy failed'));
-    });
+    await this.startStreamingCommand(
+      POWERSHELL_PROVIDER,
+      'windows_powershell.command.run',
+      { session_id: sessionId, command },
+      60,
+      'PowerShell command failed',
+      entryId,
+    );
   }
 
   private handleRealtimeEvent(event: FabricEvent): void {
@@ -1152,73 +1024,42 @@ export class AppComponent implements OnDestroy {
       return;
     }
 
-    this.pendingPermission.set({
+    const pending: PendingPermission = {
       requestId: request['request_id'],
       toolName: typeof request['tool_name'] === 'string' ? request['tool_name'] : 'tool',
       toolInput: this.asRecord(request['tool_input']) ?? {},
-    });
-    this.appendTerminalLine(this.describePermissionRequest());
-  }
+    };
+    this.pendingPermission.set(pending);
 
-  private describePermissionRequest(): string {
-    const pending = this.pendingPermission();
-    if (pending === null) {
-      return '';
+    // A reload replays the request: show its card once.
+    const known = this.entries().some(
+      (entry) => entry.kind === 'permission' && entry.requestId === pending.requestId,
+    );
+    if (!known) {
+      this.pushEntries({
+        id: newEntryId(),
+        kind: 'permission',
+        requestId: pending.requestId,
+        tool: pending.toolName,
+        hint: this.summarizeToolInput(pending.toolInput),
+        decision: 'pending',
+      });
     }
-    const hint = this.summarizeToolInput(pending.toolInput);
-    return [
-      '',
-      `[?] Claude requests permission: ${pending.toolName}${hint}`,
-      '    allow           - run it',
-      '    deny [reason]   - refuse and tell Claude why',
-    ].join('\n');
   }
 
+  /** The tool argument that makes the request decidable, for the card. */
   private summarizeToolInput(input: Record<string, unknown>): string {
     for (const key of ['command', 'file_path', 'path', 'pattern', 'url']) {
       const value = input[key];
       if (typeof value === 'string' && value.trim().length > 0) {
-        const firstLine = value.trim().split(/\r?\n/)[0];
-        return ` — ${firstLine.slice(0, 160)}`;
+        return value.trim().split(/\r?\n/)[0].slice(0, 160);
       }
     }
     return '';
   }
 
-  /** The tool argument that makes the request decidable, for the card. */
-  permissionHint(): string {
-    const pending = this.pendingPermission();
-    if (pending === null) {
-      return '';
-    }
-    return this.summarizeToolInput(pending.toolInput).replace(/^ — /, '');
-  }
-
-  /** Button path. The typed `allow` / `deny` path routes here too. */
   decidePermission(allowed: boolean, reason = ''): void {
     void this.submitPermissionDecision(allowed, reason);
-  }
-
-  private async handlePermissionTerminalCommand(command: string): Promise<boolean> {
-    if (this.pendingPermission() === null) {
-      return false;
-    }
-
-    const match = /^(allow|deny|y|n)(?:\s+([\s\S]*))?$/i.exec(command.trim());
-    if (match === null) {
-      this.sendTerminalResponse(
-        'Claude attend une décision. Répondez `allow` ou `deny [raison]`, ' +
-          'ou utilisez les boutons.',
-      );
-      return true;
-    }
-
-    const verb = match[1].toLowerCase();
-    await this.submitPermissionDecision(
-      verb === 'allow' || verb === 'y',
-      (match[2] ?? '').trim(),
-    );
-    return true;
   }
 
   private async submitPermissionDecision(
@@ -1232,6 +1073,7 @@ export class AppComponent implements OnDestroy {
     }
     if (commandId === null) {
       this.pendingPermission.set(null);
+      this.closePendingPermissions('expired');
       return;
     }
 
@@ -1248,130 +1090,26 @@ export class AppComponent implements OnDestroy {
         ),
       );
       this.pendingPermission.set(null);
-      this.appendTerminalLine(
-        allowed ? '[autorisé]' : `[refusé]${reason ? ` ${reason}` : ''}`,
+      this.entries.update((log) =>
+        log.map((entry) =>
+          entry.kind === 'permission' && entry.requestId === pending.requestId
+            ? { ...entry, decision: allowed ? 'allowed' : 'denied', ...(reason ? { reason } : {}) }
+            : entry,
+        ),
       );
     } catch (error) {
-      const message = this.extractHttpError(error, "Décision non transmise");
-      this.terminalError.set(message);
-      this.appendTerminalLine(message);
+      this.addNotice(this.extractHttpError(error, 'Décision non transmise'));
     } finally {
       this.decidingPermission.set(false);
     }
   }
 
-  private async handleTerminalCommand(command: string): Promise<void> {
-    const trimmed = command.trim();
-    if (trimmed.length === 0) {
-      this.sendTerminalResponse('');
-      return;
-    }
-
-    this.recordHistory(trimmed);
-
-    // A blocked Claude turn owns the prompt: nothing else can run until it is
-    // answered, so this must come first.
-    if (await this.handlePermissionTerminalCommand(trimmed)) {
-      return;
-    }
-
-    const routed = routeTerminalLine(trimmed, this.claudeMode());
-    if (!routed.powerShell) {
-      if (await this.handleClaudeTerminalCommand(routed.line)) {
-        return;
-      }
-
-      if (await this.handleLocalTerminalCommand(routed.line)) {
-        return;
-      }
-    }
-
-    const sessionId = this.powerShellSessionId();
-    if (sessionId === null) {
-      this.sendTerminalResponse('Open a session first.');
-      return;
-    }
-
-    await this.startStreamingCommand(
-      POWERSHELL_PROVIDER,
-      'windows_powershell.command.run',
-      { session_id: sessionId, command: routed.line },
-      60,
-      'PowerShell command failed',
+  private closePendingPermissions(decision: 'expired'): void {
+    this.entries.update((log) =>
+      log.map((entry) =>
+        entry.kind === 'permission' && entry.decision === 'pending' ? { ...entry, decision } : entry,
+      ),
     );
-  }
-
-  /** Route `claude …` lines to the local Claude Code session, not to PowerShell. */
-  private async handleClaudeTerminalCommand(command: string): Promise<boolean> {
-    const match = /^claude(:[a-zA-Z]+)?(\s[\s\S]*)?$/.exec(command);
-    if (match === null) {
-      return false;
-    }
-
-    const subcommand = (match[1] ?? '').slice(1).toLowerCase();
-    const argument = (match[2] ?? '').trim();
-
-    if (subcommand === 'on' || subcommand === 'off') {
-      this.claudeMode.set(subcommand === 'on');
-      this.sendTerminalResponse(
-        subcommand === 'on'
-          ? 'Claude mode on: every line goes to Claude. !<command> runs PowerShell, claude:off to leave.'
-          : 'Claude mode off: lines go to PowerShell again.',
-      );
-      return true;
-    }
-
-    if (subcommand === 'new') {
-      this.claudeSessionId.set(null);
-      this.sendTerminalResponse('Claude session reset. The next prompt starts a new one.');
-      return true;
-    }
-
-    if (subcommand === 'mode') {
-      if (!CLAUDE_PERMISSION_MODES.has(argument)) {
-        this.sendTerminalResponse(
-          `Unknown permission mode. Use one of: ${[...CLAUDE_PERMISSION_MODES].join(', ')}.`,
-        );
-        return true;
-      }
-      this.claudePermissionMode.set(argument);
-      this.sendTerminalResponse(`Claude permission mode set to ${argument}.`);
-      return true;
-    }
-
-    if (subcommand === 'status') {
-      await this.runClaudeSessionStatus();
-      return true;
-    }
-
-    if (subcommand !== '') {
-      this.sendTerminalResponse(
-        'Unknown claude subcommand. Use claude:on, claude:off, claude:status, claude:new or claude:mode <mode>.',
-      );
-      return true;
-    }
-
-    if (argument.length === 0) {
-      this.sendTerminalResponse([
-        'Usage: claude <prompt>',
-        `  session          : ${this.claudeSessionId() ?? 'new on next prompt'}`,
-        `  working directory: ${this.workingDirectory() || '(agent default)'}`,
-        `  permission mode  : ${this.claudePermissionMode()}`,
-        '  claude:status    - probe the local Claude Code installation',
-        '  claude:new       - forget the current session id',
-        '  claude:mode <m>  - acceptEdits, plan, bypassPermissions, …',
-      ].join('\n'));
-      return true;
-    }
-
-    await this.startStreamingCommand(
-      CLAUDE_PROVIDER,
-      'claude_code_local.message.send',
-      this.buildClaudePayload(argument),
-      CLAUDE_TIMEOUT_SECONDS,
-      'Claude command failed',
-    );
-    return true;
   }
 
   private buildClaudePayload(prompt: string): Record<string, unknown> {
@@ -1386,57 +1124,28 @@ export class AppComponent implements OnDestroy {
     };
   }
 
-  private async runClaudeSessionStatus(): Promise<void> {
-    const agent = this.selectedAgent();
-    if (agent === null) {
-      this.sendTerminalResponse('No agent selected.');
-      return;
-    }
-
-    this.pendingAction.set(true);
-    try {
-      const created = await firstValueFrom(
-        this.commandService.createCommand({
-          agent_id: agent.id,
-          provider: CLAUDE_PROVIDER,
-          action: 'claude_code_local.session.status',
-          payload: {},
-          timeout_seconds: 30,
-        }),
-      );
-      const completed = await this.waitForCommand(created.id);
-      if (completed.status !== 'succeeded') {
-        throw new Error(completed.error || 'Claude status failed');
-      }
-      this.sendTerminalResponse(JSON.stringify(completed.result, null, 2));
-    } catch (error) {
-      const message = this.extractHttpError(error, 'Claude status failed');
-      this.terminalError.set(message);
-      this.sendTerminalResponse(message);
-    } finally {
-      this.pendingAction.set(false);
-    }
-  }
-
   private async startStreamingCommand(
     provider: string,
     action: string,
     payload: Record<string, unknown>,
     timeoutSeconds: number,
     failureLabel: string,
+    entryId: string,
   ): Promise<void> {
     const agent = this.selectedAgent();
-    if (agent === null) {
-      this.sendTerminalResponse('No agent selected.');
-      return;
-    }
-    if (this.activeCommandId() !== null) {
-      this.sendTerminalResponse('A command is already running. Press Cancel or Ctrl+C.');
+    if (agent === null || this.activeCommandId() !== null) {
+      this.entries.update((log) =>
+        updateEntry(log, entryId, {
+          state: 'failed',
+          error: agent === null ? 'No agent selected.' : 'A command is already running.',
+        }),
+      );
       return;
     }
 
     this.terminalError.set('');
     this.resetStreamingState();
+    this.activeEntryId.set(entryId);
 
     try {
       const created = await firstValueFrom(
@@ -1451,9 +1160,10 @@ export class AppComponent implements OnDestroy {
       this.activeCommandId.set(created.id);
       await this.syncActiveCommand(created.id);
     } catch (error) {
-      const message = this.extractHttpError(error, failureLabel);
-      this.terminalError.set(message);
-      this.sendTerminalResponse(message);
+      this.entries.update((log) =>
+        updateEntry(log, entryId, { state: 'failed', error: this.extractHttpError(error, failureLabel) }),
+      );
+      this.activeEntryId.set(null);
       this.resetStreamingState();
     }
   }
@@ -1462,7 +1172,6 @@ export class AppComponent implements OnDestroy {
     agent: Agent,
     action: 'windows_powershell.session.create' | 'windows_powershell.session.close',
     payload: Record<string, unknown>,
-    announceInTerminal: boolean,
   ): Promise<void> {
     this.pendingAction.set(true);
     this.terminalError.set('');
@@ -1471,7 +1180,7 @@ export class AppComponent implements OnDestroy {
       const created = await firstValueFrom(
         this.commandService.createCommand({
           agent_id: agent.id,
-          provider: 'windows_powershell',
+          provider: POWERSHELL_PROVIDER,
           action,
           payload,
           timeout_seconds: 60,
@@ -1483,20 +1192,8 @@ export class AppComponent implements OnDestroy {
       if (completed.status !== 'succeeded') {
         throw new Error(completed.error || 'Session command failed');
       }
-
-      if (announceInTerminal) {
-        this.sendTerminalResponse(
-          action === 'windows_powershell.session.create'
-            ? `Session opened in ${this.workingDirectory()}.`
-            : 'Session closed.',
-        );
-      }
     } catch (error) {
-      const message = this.extractHttpError(error, 'Session command failed');
-      this.terminalError.set(message);
-      if (announceInTerminal) {
-        this.sendTerminalResponse(message);
-      }
+      this.terminalError.set(this.extractHttpError(error, 'Session command failed'));
     } finally {
       this.pendingAction.set(false);
     }
@@ -1530,14 +1227,13 @@ export class AppComponent implements OnDestroy {
     this.activeCommandLastSequence = sequence;
 
     const delta = eventPayload['delta'];
-    if (typeof delta !== 'string') {
+    const entryId = this.activeEntryId();
+    if (typeof delta !== 'string' || entryId === null) {
       return;
     }
-    // PowerShell tags each chunk with a stream; Claude deltas are plain text.
-    const stream = eventPayload['stream'];
 
     this.activeCommandSawProgress = true;
-    this.flushTerminalDelta(typeof stream === 'string' ? stream : 'stdout', delta);
+    this.entries.update((log) => appendText(log, entryId, delta));
   }
 
   private handleCommandUpdated(payload: Record<string, unknown>): void {
@@ -1551,14 +1247,47 @@ export class AppComponent implements OnDestroy {
     }
 
     this.captureSessionState(command);
-    this.flushRemainingTerminalOutput();
-    if (this.activeCommandSawProgress) {
-      this.renderTerminalCompletion(command);
-    } else {
-      this.renderTerminalResult(command);
+    const entryId = this.activeEntryId();
+    if (entryId !== null) {
+      this.entries.update((log) => this.finishEntry(log, entryId, command));
     }
+    this.closePendingPermissions('expired');
     this.activeCommandId.set(null);
+    this.activeEntryId.set(null);
     this.resetStreamingState();
+  }
+
+  /** Final state of a bubble or block; fills it from the result when nothing streamed. */
+  private finishEntry(log: ChatEntry[], entryId: string, command: Command): ChatEntry[] {
+    if (command.status === 'cancelled') {
+      return updateEntry(log, entryId, { state: 'cancelled' });
+    }
+    if (command.status !== 'succeeded') {
+      return updateEntry(log, entryId, { state: 'failed', error: this.commandFailureText(command) });
+    }
+
+    const envelope = (command.result ?? {}) as Record<string, unknown>;
+    if (command.provider === CLAUDE_PROVIDER) {
+      const text = envelope['text'];
+      const filled =
+        !this.activeCommandSawProgress && typeof text === 'string' ? updateEntry(log, entryId, { text }) : log;
+      return updateEntry(filled, entryId, { state: 'done' });
+    }
+
+    const result = this.asRecord(envelope['result']) ?? envelope;
+    let next = log;
+    if (!this.activeCommandSawProgress) {
+      const output = ['stdout', 'stderr']
+        .map((key) => (typeof result[key] === 'string' ? (result[key] as string) : ''))
+        .filter((value) => value.length > 0)
+        .join('\n');
+      next = updateEntry(next, entryId, { output });
+    }
+    const exitCode = result['exit_code'];
+    return updateEntry(next, entryId, {
+      state: 'done',
+      ...(typeof exitCode === 'number' ? { exitCode } : {}),
+    });
   }
 
   private async syncActiveCommand(commandId: string): Promise<void> {
@@ -1566,6 +1295,7 @@ export class AppComponent implements OnDestroy {
     if (command.id !== this.activeCommandId()) {
       return;
     }
+    this.ensureActiveEntry(command);
 
     for (const event of command.events) {
       this.handleCommandEvent({
@@ -1591,10 +1321,46 @@ export class AppComponent implements OnDestroy {
     }
   }
 
+  /** After a reload the log may have lost the command's entry: give it one back. */
+  private ensureActiveEntry(command: Command): void {
+    const entryId = this.activeEntryId();
+    if (entryId !== null && this.entries().some((entry) => entry.id === entryId)) {
+      return;
+    }
+    const id = newEntryId();
+    this.activeEntryId.set(id);
+    this.pushEntries(
+      command.provider === CLAUDE_PROVIDER
+        ? { id, kind: 'claude', text: '', state: 'running' }
+        : { id, kind: 'shell', command: '', output: '', state: 'running' },
+    );
+  }
+
   private async resumePersistedTerminalContext(): Promise<void> {
     const activeCommandId = this.activeCommandId();
     if (activeCommandId !== null) {
-      await this.syncActiveCommand(activeCommandId);
+      // Events replay from the first one: empty the bubble so nothing shows twice.
+      const entryId = this.activeEntryId();
+      if (entryId !== null) {
+        this.entries.update((log) =>
+          log.map((entry) => {
+            if (entry.id !== entryId) {
+              return entry;
+            }
+            if (entry.kind === 'claude') {
+              return { ...entry, text: '' };
+            }
+            return entry.kind === 'shell' ? { ...entry, output: '' } : entry;
+          }),
+        );
+      }
+      this.activeCommandLastSequence = 0;
+      try {
+        await this.syncActiveCommand(activeCommandId);
+      } catch {
+        this.activeCommandId.set(null);
+        this.activeEntryId.set(null);
+      }
       return;
     }
 
@@ -1608,7 +1374,7 @@ export class AppComponent implements OnDestroy {
       const created = await firstValueFrom(
         this.commandService.createCommand({
           agent_id: agent.id,
-          provider: 'windows_powershell',
+          provider: POWERSHELL_PROVIDER,
           action: 'windows_powershell.session.status',
           payload: { session_id: sessionId },
           timeout_seconds: 20,
@@ -1624,106 +1390,8 @@ export class AppComponent implements OnDestroy {
     }
   }
 
-  private async handleLocalTerminalCommand(command: string): Promise<boolean> {
-    const normalized = command.trim().toLowerCase();
-
-    if (normalized === 'help') {
-      this.sendTerminalResponse([
-        'Local commands:',
-        '  open   - open a PowerShell session',
-        '  close  - close the current session',
-        '  exit   - same as close',
-        '  cancel - cancel the active remote command',
-        '  clear  - clear terminal output',
-        '  cls    - clear terminal output',
-        '',
-        'Claude Code (no PowerShell session required):',
-        '  claude <prompt>   - send a prompt to the local Claude Code session',
-        '  claude            - show the current Claude context',
-        '  claude:status     - probe the local Claude Code installation',
-        '  claude:new        - start a new Claude session on the next prompt',
-        '  claude:mode <m>   - permission mode (default, acceptEdits, plan, …)',
-        '  claude:on         - Claude mode: every line goes to Claude, no prefix',
-        '  claude:off        - back to PowerShell',
-        '  !<command>        - in Claude mode, run one PowerShell command',
-        '',
-        'When Claude asks for permission:',
-        '  allow             - run the tool call',
-        '  deny [reason]     - refuse it and tell Claude why',
-        '',
-        'Anything else is executed in the PowerShell session (sent to Claude in Claude mode).',
-      ].join('\n'));
-      return true;
-    }
-
-    if (normalized === 'clear' || normalized === 'cls') {
-      this.terminalError.set('');
-      await this.resetTerminalView();
-      return true;
-    }
-
-    if (normalized === 'cancel') {
-      if (this.activeCommandId() === null) {
-        this.sendTerminalResponse('No active command.');
-        return true;
-      }
-      this.cancelActiveCommand();
-      return true;
-    }
-
-    if (normalized === 'open') {
-      if (this.powerShellSessionId() !== null) {
-        this.sendTerminalResponse('Session already open.');
-        return true;
-      }
-      const agent = this.selectedAgent();
-      if (agent === null) {
-        this.sendTerminalResponse('No agent selected.');
-        return true;
-      }
-      void this.runSessionCommand(agent, 'windows_powershell.session.create', {
-        working_directory: this.workingDirectory().trim() || undefined,
-      }, true);
-      return true;
-    }
-
-    if (normalized === 'close' || normalized === 'exit') {
-      if (this.powerShellSessionId() === null) {
-        this.sendTerminalResponse('No session is open.');
-        return true;
-      }
-      const agent = this.selectedAgent();
-      const sessionId = this.powerShellSessionId();
-      if (agent === null || sessionId === null) {
-        this.sendTerminalResponse('No session is open.');
-        return true;
-      }
-      void this.runSessionCommand(agent, 'windows_powershell.session.close', {
-        session_id: sessionId,
-      }, true);
-      return true;
-    }
-
-    return false;
-  }
-
-  private flushTerminalDelta(stream: string, delta: string): void {
-    if (stream === 'stderr') {
-      this.stderrBuffer += delta;
-      this.pushTerminalResponse();
-      return;
-    }
-
-    this.stdoutBuffer += delta;
-    this.pushTerminalResponse();
-  }
-
-  private flushRemainingTerminalOutput(): void {
-    this.pushTerminalResponse();
-  }
-
   private captureSessionState(command: Command): void {
-    const result = command.result as Record<string, unknown>;
+    const result = (command.result ?? {}) as Record<string, unknown>;
 
     if (command.provider === CLAUDE_PROVIDER) {
       // Claude Code returns a fresh session id on every resumed turn: always
@@ -1764,64 +1432,19 @@ export class AppComponent implements OnDestroy {
     return command.provider === CLAUDE_PROVIDER ? explainClaudeFailure(command.error) : command.error;
   }
 
-  private renderTerminalCompletion(command: Command): void {
-    if (command.status === 'cancelled') {
-      this.appendTerminalLine('^C');
-      return;
-    }
-    if (command.status === 'failed' || command.status === 'timed_out') {
-      this.appendTerminalLine(this.commandFailureText(command));
-      return;
-    }
-
-    const envelope = command.result as Record<string, unknown>;
-    const result = this.asRecord(envelope['result']) ?? envelope;
-    const exitCode = result['exit_code'];
-    if (typeof exitCode === 'number' && exitCode !== 0) {
-      this.appendTerminalLine(`[exit ${exitCode}]`);
-    }
-  }
-
-  private renderTerminalResult(command: Command): void {
-    if (command.status !== 'succeeded') {
-      this.sendTerminalResponse(this.commandFailureText(command));
-      return;
-    }
-
-    if (command.provider === CLAUDE_PROVIDER) {
-      const text = (command.result as Record<string, unknown>)['text'];
-      this.renderedResponse = typeof text === 'string' ? text : '';
-      this.sendTerminalResponse(this.renderedResponse || '(no output)');
-      return;
-    }
-
-    const envelope = command.result as Record<string, unknown>;
-    const result = this.asRecord(envelope['result']) ?? envelope;
-    const stdout = typeof result['stdout'] === 'string' ? result['stdout'] : '';
-    const stderr = typeof result['stderr'] === 'string' ? result['stderr'] : '';
-    const exitCode =
-      typeof result['exit_code'] === 'number' && result['exit_code'] !== 0
-        ? `[exit ${result['exit_code']}]`
-        : '';
-
-    const response = [stdout, stderr, exitCode]
-      .filter((value) => value.length > 0)
-      .join('\n');
-
-    this.renderedResponse = response;
-    if (this.renderedResponse.length > 0) {
-      this.sendTerminalResponse(this.renderedResponse);
-    }
-  }
-
   private resetStreamingState(): void {
     this.pendingPermission.set(null);
     this.decidingPermission.set(false);
     this.activeCommandSawProgress = false;
     this.activeCommandLastSequence = 0;
-    this.stdoutBuffer = '';
-    this.stderrBuffer = '';
-    this.renderedResponse = '';
+  }
+
+  private pushEntries(...added: ChatEntry[]): void {
+    this.entries.update((log) => capLog([...log, ...added]));
+  }
+
+  private addNotice(text: string): void {
+    this.pushEntries({ id: newEntryId(), kind: 'notice', text });
   }
 
   private restoreTerminalState(): void {
@@ -1840,6 +1463,9 @@ export class AppComponent implements OnDestroy {
       if (typeof parsed['activeCommandId'] === 'string') {
         this.activeCommandId.set(parsed['activeCommandId']);
       }
+      if (typeof parsed['activeEntryId'] === 'string') {
+        this.activeEntryId.set(parsed['activeEntryId']);
+      }
       if (typeof parsed['workingDirectory'] === 'string' && parsed['workingDirectory'].length > 0) {
         this.workingDirectory.set(parsed['workingDirectory']);
       }
@@ -1849,9 +1475,6 @@ export class AppComponent implements OnDestroy {
       const storedMode = parsed[CLAUDE_PERMISSION_MODE_STATE_KEY];
       if (typeof storedMode === 'string' && CLAUDE_PERMISSION_MODES.has(storedMode)) {
         this.claudePermissionMode.set(storedMode);
-      }
-      if (parsed['claudeMode'] === true) {
-        this.claudeMode.set(true);
       }
     } catch {
       this.clearTerminalState();
@@ -1870,10 +1493,10 @@ export class AppComponent implements OnDestroy {
           selectedAgentId: this.selectedAgentId(),
           powerShellSessionId: this.powerShellSessionId(),
           activeCommandId: this.activeCommandId(),
+          activeEntryId: this.activeEntryId(),
           workingDirectory: this.workingDirectory(),
           claudeSessionId: this.claudeSessionId(),
           [CLAUDE_PERMISSION_MODE_STATE_KEY]: this.claudePermissionMode(),
-          claudeMode: this.claudeMode(),
         }),
       );
     } catch {
@@ -1885,237 +1508,46 @@ export class AppComponent implements OnDestroy {
     try {
       globalThis.localStorage.removeItem(TERMINAL_STATE_STORAGE_KEY);
       globalThis.localStorage.removeItem(TERMINAL_HISTORY_STORAGE_KEY);
+      globalThis.localStorage.removeItem(CHAT_LOG_STORAGE_KEY);
     } catch {
       // Ignore storage failures.
     }
   }
 
-  private promptPath(): string {
-    const value = this.workingDirectory().trim().replace(/[\\/]+$/, '');
-    if (value.length === 0) {
-      return 'session';
+  private loadChatLog(): ChatEntry[] {
+    try {
+      return loadLog(globalThis.localStorage.getItem(CHAT_LOG_STORAGE_KEY));
+    } catch {
+      return [];
     }
-    // Keep the prompt readable on deep paths without guessing a home directory.
-    const parts = value.split(/[\\/]/).filter((part) => part.length > 0);
-    return parts.length > 3 ? `…\\${parts.slice(-2).join('\\')}` : value;
   }
 
-  private async resetTerminalView(): Promise<void> {
-    this.terminalMounted.set(false);
-    await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 0));
-    this.terminalMounted.set(true);
-    await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 0));
-    this.bindTerminalSelectionGuards();
-    this.bindTerminalViewportGuards();
-    this.focusTerminalInput();
-  }
-
-  /**
-   * The Optimus UI terminal writes every response onto its last command row and
-   * throws when there is none — which is the case right after a page reload,
-   * when the resumed command's output arrives before the user typed anything
-   * (Sentry FABRIC-FRONTEND-2). Seed an empty row so the output is shown.
-   */
-  private sendTerminalResponse(response: string): void {
-    if (!response) {
+  private persistChatLog(log: ChatEntry[]): void {
+    if (this.session() === null) {
       return;
     }
-    const terminal = this.terminal();
-    if (terminal === undefined) {
+    try {
+      globalThis.localStorage.setItem(CHAT_LOG_STORAGE_KEY, JSON.stringify(log));
+    } catch {
+      // Ignore storage failures (quota): the conversation stays on screen.
+    }
+  }
+
+  private recordHistory(message: string): void {
+    const history = this.history();
+    if (history[history.length - 1] === message) {
       return;
     }
-    if (terminal.commands.length === 0) {
-      terminal.commands.push({ text: '', response: '' });
-    }
-    this.terminalService.sendResponse(response);
-  }
-
-  private pushTerminalResponse(): void {
-    this.renderedResponse = this.composeRenderedResponse();
-    if (this.renderedResponse.length > 0) {
-      this.sendTerminalResponse(this.renderedResponse);
-      this.scheduleAutoScroll();
-    }
-  }
-
-  private appendTerminalLine(line: string): void {
-    this.renderedResponse = this.composeRenderedResponse();
-    this.renderedResponse = this.renderedResponse.length > 0
-      ? `${this.renderedResponse}\n${line}`
-      : line;
-    this.sendTerminalResponse(this.renderedResponse);
-    this.scheduleAutoScroll();
-  }
-
-  private composeRenderedResponse(): string {
-    const stderr = this.stderrBuffer.length > 0
-      ? this.stderrBuffer
-          .split(/\r?\n/)
-          .map((line) => (line.length > 0 ? `! ${line}` : line))
-          .join('\n')
-      : '';
-    const combined = [this.stdoutBuffer, stderr]
-      .filter((value) => value.length > 0)
-      .join('');
-    return this.trimTerminalOutput(combined);
-  }
-
-  private recordHistory(command: string): void {
-    if (this.commandHistory[this.commandHistory.length - 1] === command) {
-      this.historyIndex = null;
-      this.historyDraft = '';
+    const next = [...history, message].slice(-TERMINAL_HISTORY_LIMIT);
+    this.history.set(next);
+    if (this.session() === null) {
       return;
     }
-    this.commandHistory.push(command);
-    if (this.commandHistory.length > TERMINAL_HISTORY_LIMIT) {
-      this.commandHistory = this.commandHistory.slice(-TERMINAL_HISTORY_LIMIT);
+    try {
+      globalThis.localStorage.setItem(TERMINAL_HISTORY_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage failures.
     }
-    this.persistCommandHistory();
-    this.historyIndex = null;
-    this.historyDraft = '';
-  }
-
-  private navigateHistory(direction: -1 | 1): void {
-    if (this.commandHistory.length === 0) {
-      return;
-    }
-
-    const input = this.getTerminalInput();
-    if (input === null) {
-      return;
-    }
-
-    if (direction === -1) {
-      if (this.historyIndex === null) {
-        this.historyDraft = input.value;
-        this.historyIndex = this.commandHistory.length - 1;
-      } else if (this.historyIndex > 0) {
-        this.historyIndex -= 1;
-      }
-      this.setTerminalInputValue(this.commandHistory[this.historyIndex]);
-      return;
-    }
-
-    if (this.historyIndex === null) {
-      return;
-    }
-    if (this.historyIndex < this.commandHistory.length - 1) {
-      this.historyIndex += 1;
-      this.setTerminalInputValue(this.commandHistory[this.historyIndex]);
-      return;
-    }
-
-    this.historyIndex = null;
-    this.setTerminalInputValue(this.historyDraft);
-  }
-
-  private hasSelectedTerminalText(): boolean {
-    const selection = globalThis.getSelection?.();
-    if (selection !== undefined && selection !== null && selection.toString().length > 0) {
-      return true;
-    }
-
-    const input = this.getTerminalInput();
-    if (input === null) {
-      return false;
-    }
-
-    return (input.selectionStart ?? 0) !== (input.selectionEnd ?? 0);
-  }
-
-  private isTerminalInputFocused(): boolean {
-    const input = this.getTerminalInput();
-    return input !== null && globalThis.document.activeElement === input;
-  }
-
-  private focusTerminalInput(): void {
-    this.getTerminalInput()?.focus();
-  }
-
-  private bindTerminalSelectionGuards(): void {
-    const root = this.hostElement.nativeElement.querySelector('.fabric-terminal');
-    if (!(root instanceof HTMLElement)) {
-      return;
-    }
-
-    const selectors = [
-      '.p-terminal-command-response',
-      '.p-terminal-command-value',
-      '.p-terminal-welcome-message',
-    ].join(', ');
-
-    for (const element of Array.from(root.querySelectorAll<HTMLElement>(selectors))) {
-      if (element.dataset['fabricSelectionGuard'] === 'true') {
-        continue;
-      }
-      element.dataset['fabricSelectionGuard'] = 'true';
-      for (const eventName of ['mousedown', 'mouseup', 'click'] as const) {
-        element.addEventListener(eventName, (event: Event) => {
-          event.stopPropagation();
-        });
-      }
-    }
-  }
-
-  private bindTerminalViewportGuards(): void {
-    const viewport = this.getTerminalViewport();
-    if (viewport === null || viewport.dataset['fabricScrollGuard'] === 'true') {
-      return;
-    }
-
-    viewport.dataset['fabricScrollGuard'] = 'true';
-    viewport.addEventListener('scroll', () => {
-      this.shouldAutoScroll = this.isViewportNearBottom(viewport);
-    });
-    this.shouldAutoScroll = this.isViewportNearBottom(viewport);
-  }
-
-  private scheduleAutoScroll(): void {
-    if (!this.shouldAutoScroll) {
-      return;
-    }
-    globalThis.setTimeout(() => {
-      const viewport = this.getTerminalViewport();
-      if (viewport !== null && this.shouldAutoScroll) {
-        viewport.scrollTop = viewport.scrollHeight;
-      }
-    }, 0);
-  }
-
-  private getTerminalViewport(): HTMLElement | null {
-    return this.hostElement.nativeElement.querySelector(
-      '.fabric-terminal .p-terminal-content',
-    );
-  }
-
-  private isViewportNearBottom(viewport: HTMLElement): boolean {
-    const remaining = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-    return remaining < 24;
-  }
-
-  private getTerminalInput(): HTMLInputElement | null {
-    return this.hostElement.nativeElement.querySelector(
-      '.fabric-terminal .p-terminal-prompt-value',
-    );
-  }
-
-  private setTerminalInputValue(value: string): void {
-    const input = this.getTerminalInput();
-    if (input === null) {
-      return;
-    }
-
-    input.value = value;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.focus();
-    input.setSelectionRange(value.length, value.length);
-  }
-
-  private trimTerminalOutput(output: string): string {
-    if (output.length <= TERMINAL_OUTPUT_MAX_CHARS) {
-      return output;
-    }
-    return TERMINAL_OUTPUT_TRIM_MARKER + output.slice(-TERMINAL_OUTPUT_MAX_CHARS);
   }
 
   private loadCommandHistory(): string[] {
@@ -2124,7 +1556,7 @@ export class AppComponent implements OnDestroy {
       if (raw === null) {
         return [];
       }
-      const parsed = JSON.parse(raw);
+      const parsed: unknown = JSON.parse(raw);
       if (!Array.isArray(parsed)) {
         return [];
       }
@@ -2134,18 +1566,16 @@ export class AppComponent implements OnDestroy {
     }
   }
 
-  private persistCommandHistory(): void {
-    if (this.session() === null) {
-      return;
+  private hasSelectedText(): boolean {
+    const selection = globalThis.getSelection?.();
+    if (selection !== undefined && selection !== null && selection.toString().length > 0) {
+      return true;
     }
-    try {
-      globalThis.localStorage.setItem(
-        TERMINAL_HISTORY_STORAGE_KEY,
-        JSON.stringify(this.commandHistory),
-      );
-    } catch {
-      // Ignore storage failures.
+    const active = globalThis.document.activeElement;
+    if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) {
+      return (active.selectionStart ?? 0) !== (active.selectionEnd ?? 0);
     }
+    return false;
   }
 
   private async writeClipboard(value: string): Promise<void> {
