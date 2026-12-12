@@ -87,9 +87,17 @@ interface PendingPermission {
               <span class="separator" *ngIf="activeCommandId()">·</span>
               <span class="status-text" *ngIf="activeCommandId()">{{ 'status.running' | transloco }}</span>
             </div>
+            <button
+              type="button"
+              class="secondary-button controls-toggle"
+              [attr.aria-expanded]="showControls()"
+              (click)="showControls.set(!showControls())"
+            >
+              {{ (showControls() ? 'toolbar.hideSettings' : 'toolbar.settings') | transloco }}
+            </button>
           </div>
 
-          <div class="controls">
+          <div class="controls" [class.controls--open]="showControls()">
             <select
               *ngIf="agents().length > 1"
               [ngModel]="selectedAgentId()"
@@ -576,16 +584,40 @@ interface PendingPermission {
       font-size: 13px;
     }
 
+    .controls-toggle {
+      display: none;
+    }
+
     @media (max-width: 960px) {
       .topbar {
         height: auto;
-        align-items: flex-start;
+        padding: 10px 14px;
+        align-items: stretch;
         flex-direction: column;
+        gap: 10px;
+      }
+
+      .brand {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 12px;
+      }
+
+      .controls-toggle {
+        display: inline-block;
+        margin-left: auto;
       }
 
       .controls {
+        display: none;
         width: 100%;
         justify-content: flex-start;
+      }
+
+      .controls--open {
+        display: flex;
       }
 
       input {
@@ -637,6 +669,8 @@ export class AppComponent implements OnDestroy {
   readonly pendingPermission = signal<PendingPermission | null>(null);
   readonly decidingPermission = signal(false);
   readonly showNotifications = signal(false);
+  /** Phones: the toolbar settings fold behind one button so the chat keeps the screen. */
+  readonly showControls = signal(false);
   readonly entries = signal<ChatEntry[]>(this.loadChatLog());
   /** Sent messages, oldest first, for ↑ / ↓ in the chat input. */
   readonly history = signal<string[]>(this.loadCommandHistory());
@@ -1301,7 +1335,9 @@ export class AppComponent implements OnDestroy {
     }
 
     this.activeCommandSawProgress = true;
-    this.entries.update((log) => appendText(log, entryId, delta));
+    // PowerShell tags each chunk with its stream; Claude deltas are plain text.
+    const stream = eventPayload['stream'] === 'stderr' ? 'stderr' : 'stdout';
+    this.entries.update((log) => appendText(log, entryId, delta, stream));
   }
 
   private handleCommandUpdated(payload: Record<string, unknown>): void {
@@ -1345,11 +1381,9 @@ export class AppComponent implements OnDestroy {
     const result = this.asRecord(envelope['result']) ?? envelope;
     let next = log;
     if (!this.activeCommandSawProgress) {
-      const output = ['stdout', 'stderr']
-        .map((key) => (typeof result[key] === 'string' ? (result[key] as string) : ''))
-        .filter((value) => value.length > 0)
-        .join('\n');
-      next = updateEntry(next, entryId, { output });
+      const output = typeof result['stdout'] === 'string' ? result['stdout'] : '';
+      const stderr = typeof result['stderr'] === 'string' ? result['stderr'] : '';
+      next = updateEntry(next, entryId, { output, ...(stderr ? { stderr } : {}) });
     }
     const exitCode = result['exit_code'];
     return updateEntry(next, entryId, {
@@ -1448,7 +1482,7 @@ export class AppComponent implements OnDestroy {
             if (entry.kind === 'claude') {
               return { ...entry, text: '' };
             }
-            return entry.kind === 'shell' ? { ...entry, output: '' } : entry;
+            return entry.kind === 'shell' ? { ...entry, output: '', stderr: undefined } : entry;
           }),
         );
       }

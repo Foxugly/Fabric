@@ -113,9 +113,19 @@ export class MarkdownPipe implements PipeTransform {
           }
           @case ('shell') {
             <article class="shell">
-              <div class="shell__command">PS&gt; {{ entry.command }}</div>
+              <div class="shell__head">
+                <span class="shell__command">PS&gt; {{ entry.command }}</span>
+                @if (shellText(entry).length > 0) {
+                  <button type="button" class="link-button" (click)="copy(shellText(entry), entry.id)">
+                    {{ (copied() === entry.id ? 'chat.copied' : 'chat.copy') | transloco }}
+                  </button>
+                }
+              </div>
               @if (entry.output.length > 0) {
                 <pre class="shell__output">{{ entry.output }}</pre>
+              }
+              @if (entry.stderr) {
+                <pre class="shell__stderr">{{ entry.stderr }}</pre>
               }
               @if (entry.exitCode !== undefined && entry.exitCode !== 0) {
                 <div class="shell__exit">[exit {{ entry.exitCode }}]</div>
@@ -347,8 +357,23 @@ export class MarkdownPipe implements PipeTransform {
       color: #d4d9e0;
     }
 
+    .shell__head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
     .shell__command {
       color: #93c5fd;
+      overflow-wrap: anywhere;
+    }
+
+    .shell__stderr {
+      margin: 6px 0 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      color: #fca5a5;
     }
 
     .shell__output {
@@ -546,6 +571,11 @@ export class ChatViewComponent {
       }
     }
     return null;
+  }
+
+  /** What « Copier » puts on the clipboard for a PowerShell block. */
+  shellText(entry: Extract<ChatEntry, { kind: 'shell' }>): string {
+    return [entry.output, entry.stderr ?? ''].filter((part) => part.length > 0).join('\n');
   }
 
   focus(): void {

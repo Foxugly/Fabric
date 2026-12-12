@@ -13,7 +13,9 @@
     "agent": "PC",
     "permissionMode": "Toestemmingsmodus van Claude",
     "newConversation": "Nieuw gesprek",
-    "closePowerShell": "PowerShell sluiten"
+    "closePowerShell": "PowerShell sluiten",
+    "settings": "Instellingen",
+    "hideSettings": "Verbergen"
   },
   "approval": {
     "allow": "Toestaan",

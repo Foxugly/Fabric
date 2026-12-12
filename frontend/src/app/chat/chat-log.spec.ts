@@ -62,6 +62,21 @@ describe('chat log', () => {
     ]);
   });
 
+  it('keeps PowerShell errors apart from the normal output', () => {
+    const log: ChatEntry[] = [{ id: 'b', kind: 'shell', command: 'dir', output: '', state: 'running' }];
+    const next = appendText(appendText(appendText(log, 'b', 'ok\n'), 'b', 'boom', 'stderr'), 'b', '!', 'stderr');
+    expect(next[0]).toMatchObject({ output: 'ok\n', stderr: 'boom!' });
+  });
+
+  it('loads a stored PowerShell block with or without errors', () => {
+    const raw = JSON.stringify([
+      { id: 'a', kind: 'shell', command: 'x', output: '', state: 'done' },
+      { id: 'b', kind: 'shell', command: 'x', output: '', stderr: 'e', state: 'done' },
+      { id: 'c', kind: 'shell', command: 'x', output: '', stderr: 3, state: 'done' },
+    ]);
+    expect(loadLog(raw).map((e) => e.id)).toEqual(['a', 'b']);
+  });
+
   it('ignores a delta for an unknown entry', () => {
     const log = [claude('a', 'x')];
     expect(appendText(log, 'zz', 'y')).toEqual(log);

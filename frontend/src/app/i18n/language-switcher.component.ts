@@ -33,8 +33,17 @@ import { LanguageService } from './language.service';
   `,
   styles: [
     `
+      /* Same look as the toolbar's other selects (their styles are scoped to the app component). */
       .language-switcher {
         min-width: 4rem;
+        height: 40px;
+        border-radius: 8px;
+        border: 1px solid #25384a;
+        background: #111827;
+        color: inherit;
+        padding: 0 12px;
+        font: inherit;
+        cursor: pointer;
       }
     `,
   ],
