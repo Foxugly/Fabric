@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from apps.agents.fleet import FleetAgentsView
 from apps.agents.views import AgentViewSet
 from apps.api_auth.views import (
     LoginView,
@@ -60,5 +61,6 @@ urlpatterns = [
         MessageViewSet.as_view({"get": "list", "post": "create"}),
         name="conversation-messages",
     ),
+    path("api/v1/fleet/agents/", FleetAgentsView.as_view(), name="fleet-agents"),
     path("api/v1/", include(router.urls)),
 ]

@@ -146,6 +146,21 @@ Start-ScheduledTask -TaskName "Fabric agent"
 
 `pip install` ne sert que si les dépendances ont changé, mais ne coûte rien.
 
+Une fois relancé, l'agent annonce son nouveau commit (section suivante) et
+Fleet l'affiche « à jour » à la collecte suivante (15 min au plus, ou bouton
+d'actualisation de la carte « Agent Fabric »).
+
+## Version annoncée
+
+À la connexion, l'agent annonce dans `agent.hello` la version
+`<version de pyproject>+g<12 premiers caractères du commit>` : le commit est le
+`HEAD` du checkout Fabric d'où il tourne (`git rev-parse HEAD`, lu une fois au
+démarrage ; sans git ou hors checkout, la version seule). Un `git pull` sans
+relance de la tâche ne change donc rien. Fabric la stocke comme version de
+l'agent, et Fleet (tableau de bord de la flotte) la compare à `main` sur
+GitHub : l'agent est « à jour » si son commit contient le dernier commit de
+`main` qui touche `agent/` ou `shared/`.
+
 ## Hors ligne : que vérifier
 
 Le chat affiche la même aide (fenêtre « Ton PC est hors ligne », rouverte en
@@ -154,7 +169,7 @@ cliquant sur l'état en haut à gauche) :
 1. Relancer la tâche : `Start-ScheduledTask -TaskName "Fabric agent"`. Le
    point passe au vert en quelques secondes.
 2. Le PC doit être allumé (pas en veille) et connecté à Internet.
-3. Après une mise à jour de Fabric, mettre l'agent à jour (section précédente).
+3. Après une mise à jour de Fabric, mettre l'agent à jour (section « Mise à jour »).
 
 Une fois lancé, l'agent ne s'arrête pas sur une connexion perdue ou refusée :
 `AgentWebSocketClient.run_forever` (`fabric_agent/transport/client.py`) réessaie
