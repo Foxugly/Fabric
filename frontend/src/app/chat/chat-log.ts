@@ -34,17 +34,34 @@ export function newEntryId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-/** Streams a delta into a Claude bubble or a PowerShell block. */
+/** Streams a delta into a Claude bubble or a PowerShell block; a huge one keeps its tail. */
 export function appendText(log: ChatEntry[], id: string, delta: string): ChatEntry[] {
   return log.map((entry) => {
     if (entry.id !== id) {
       return entry;
     }
     if (entry.kind === 'claude') {
-      return { ...entry, text: entry.text + delta };
+      return { ...entry, text: keepTail(entry.text + delta, CHAT_LOG_MAX_CHARS) };
     }
     if (entry.kind === 'shell') {
-      return { ...entry, output: entry.output + delta };
+      return { ...entry, output: keepTail(entry.output + delta, CHAT_LOG_MAX_CHARS) };
+    }
+    return entry;
+  });
+}
+
+/**
+ * After a reload, only the restored command (`followedId`) can still finish its
+ * entry: every other `running` entry is interrupted. With no command to follow,
+ * pending permission cards are dead too.
+ */
+export function interruptStale(log: ChatEntry[], followedId: string | null): ChatEntry[] {
+  return log.map((entry) => {
+    if ((entry.kind === 'claude' || entry.kind === 'shell') && entry.state === 'running' && entry.id !== followedId) {
+      return { ...entry, state: 'cancelled' as const };
+    }
+    if (followedId === null && entry.kind === 'permission' && entry.decision === 'pending') {
+      return { ...entry, decision: 'expired' as const };
     }
     return entry;
   });

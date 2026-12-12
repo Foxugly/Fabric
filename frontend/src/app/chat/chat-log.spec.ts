@@ -1,5 +1,15 @@
 import { TERMINAL_STORAGE_PREFIX } from '../services/auth.service';
-import { CHAT_LOG_STORAGE_KEY, ChatEntry, appendText, capLog, loadLog, openPermission, updateEntry } from './chat-log';
+import {
+  CHAT_LOG_MAX_CHARS,
+  CHAT_LOG_STORAGE_KEY,
+  ChatEntry,
+  appendText,
+  capLog,
+  interruptStale,
+  loadLog,
+  openPermission,
+  updateEntry,
+} from './chat-log';
 import { routeChatLine } from './chat-input';
 
 const claude = (id: string, text: string): ChatEntry => ({ id, kind: 'claude', text, state: 'running' });
@@ -18,6 +28,38 @@ describe('chat log', () => {
     expect(next[0]).toEqual(claude('a', 'Hello'));
     expect(next[1]).toMatchObject({ output: 'xy' });
     expect(log[0]).toEqual(claude('a', 'Hel'));
+  });
+
+  it('keeps only the tail of an entry that streams past the cap', () => {
+    const [entry] = appendText([claude('a', 'x'.repeat(CHAT_LOG_MAX_CHARS))], 'a', 'END');
+    expect(entry.kind === 'claude' && entry.text.endsWith('END')).toBe(true);
+    expect(entry.kind === 'claude' && entry.text.length).toBeLessThanOrEqual(CHAT_LOG_MAX_CHARS + 10);
+  });
+
+  it('marks as interrupted every running entry but the one still followed', () => {
+    const log: ChatEntry[] = [
+      claude('a', 'x'),
+      { id: 'b', kind: 'shell', command: 'dir', output: '', state: 'running' },
+      claude('c', 'y'),
+      { id: 'd', kind: 'claude', text: 'z', state: 'done' },
+      { id: 'p', kind: 'permission', requestId: 'r', tool: 'Bash', hint: '', decision: 'pending' },
+    ];
+    const next = interruptStale(log, 'c');
+    expect(next.map((e) => ('state' in e ? e.state : e.kind === 'permission' ? e.decision : ''))).toEqual([
+      'cancelled',
+      'cancelled',
+      'running',
+      'done',
+      'pending',
+    ]);
+    const all = interruptStale(log, null);
+    expect(all.map((e) => ('state' in e ? e.state : e.kind === 'permission' ? e.decision : ''))).toEqual([
+      'cancelled',
+      'cancelled',
+      'cancelled',
+      'done',
+      'expired',
+    ]);
   });
 
   it('ignores a delta for an unknown entry', () => {

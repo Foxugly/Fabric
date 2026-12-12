@@ -22,7 +22,17 @@ import { CommandService } from './services/command.service';
 import { EventStreamService } from './services/event-stream.service';
 import { RuntimeErrorService } from './services/runtime-error.service';
 import { routeChatLine } from './chat/chat-input';
-import { CHAT_LOG_STORAGE_KEY, ChatEntry, appendText, capLog, loadLog, newEntryId, openPermission, updateEntry } from './chat/chat-log';
+import {
+  CHAT_LOG_STORAGE_KEY,
+  ChatEntry,
+  appendText,
+  capLog,
+  interruptStale,
+  loadLog,
+  newEntryId,
+  openPermission,
+  updateEntry,
+} from './chat/chat-log';
 import { ChatViewComponent } from './chat/chat-view.component';
 import {
   CLAUDE_PERMISSION_MODES,
@@ -137,6 +147,7 @@ interface PendingPermission {
           <fabric-chat-view
             [entries]="entries()"
             [busy]="activeCommandId() !== null || pendingAction()"
+            [canStop]="activeCommandId() !== null"
             [disabled]="selectedAgent() === null"
             [deciding]="decidingPermission()"
             [history]="history()"
@@ -633,9 +644,17 @@ export class AppComponent implements OnDestroy {
   private activeCommandSawProgress = false;
   private activeCommandLastSequence = 0;
   private resumedTerminalState = false;
+  /** Live deltas that arrive while the command is being fetched and replayed. */
+  private syncBuffer: Record<string, unknown>[] | null = null;
+  private persistTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     this.restoreTerminalState();
+    // Entries left running by a reload: only the restored command can finish one.
+    if (this.activeCommandId() === null) {
+      this.activeEntryId.set(null);
+    }
+    this.entries.update((log) => interruptStale(log, this.activeEntryId()));
 
     this.subscriptions.add(
       this.runtimeErrorService.error$.subscribe((message) => {
@@ -647,8 +666,16 @@ export class AppComponent implements OnDestroy {
       this.persistTerminalState();
     });
 
+    // Debounced: a streaming answer changes the log many times a second.
     effect(() => {
-      this.persistChatLog(this.entries());
+      const log = this.entries();
+      if (this.persistTimer !== null) {
+        globalThis.clearTimeout(this.persistTimer);
+      }
+      this.persistTimer = globalThis.setTimeout(() => {
+        this.persistTimer = null;
+        this.persistChatLog(log);
+      }, 400);
     });
 
     this.subscriptions.add(
@@ -705,6 +732,9 @@ export class AppComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.subscriptions.unsubscribe();
+    if (this.persistTimer !== null) {
+      globalThis.clearTimeout(this.persistTimer);
+    }
   }
 
   @HostListener('window:keydown', ['$event'])
@@ -974,12 +1004,10 @@ export class AppComponent implements OnDestroy {
     }
     const sessionId = this.powerShellSessionId();
     if (sessionId === null) {
-      this.entries.update((log) =>
-        updateEntry(log, entryId, {
-          state: 'failed',
-          error: this.terminalError() || 'PowerShell session unavailable',
-        }),
-      );
+      const error = this.terminalError() || 'PowerShell session unavailable';
+      // Shown in the block only, not also in the error banner.
+      this.terminalError.set('');
+      this.entries.update((log) => updateEntry(log, entryId, { state: 'failed', error }));
       return;
     }
 
@@ -1021,6 +1049,20 @@ export class AppComponent implements OnDestroy {
       return;
     }
     if (request['decision'] !== 'pending') {
+      // Answered elsewhere (another device) or expired: close the card here too.
+      const requestId = request['request_id'];
+      const decision =
+        request['decision'] === 'allowed' || request['decision'] === 'denied' ? request['decision'] : 'expired';
+      this.entries.update((log) =>
+        log.map((entry) =>
+          entry.kind === 'permission' && entry.requestId === requestId && entry.decision === 'pending'
+            ? { ...entry, decision }
+            : entry,
+        ),
+      );
+      if (this.pendingPermission()?.requestId === requestId) {
+        this.pendingPermission.set(null);
+      }
       return;
     }
 
@@ -1069,10 +1111,10 @@ export class AppComponent implements OnDestroy {
   ): Promise<void> {
     const pending = this.pendingPermission();
     const commandId = this.activeCommandId();
-    if (pending === null || this.decidingPermission()) {
+    if (this.decidingPermission()) {
       return;
     }
-    if (pending.requestId !== requestId) {
+    if (pending === null || pending.requestId !== requestId) {
       // A stale card: never let it answer the request currently waiting.
       this.entries.update((log) =>
         log.map((entry) =>
@@ -1159,6 +1201,7 @@ export class AppComponent implements OnDestroy {
     this.resetStreamingState();
     this.activeEntryId.set(entryId);
 
+    let commandId: string;
     try {
       const created = await firstValueFrom(
         this.commandService.createCommand({
@@ -1169,14 +1212,22 @@ export class AppComponent implements OnDestroy {
           timeout_seconds: timeoutSeconds,
         }),
       );
-      this.activeCommandId.set(created.id);
-      await this.syncActiveCommand(created.id);
+      commandId = created.id;
     } catch (error) {
       this.entries.update((log) =>
         updateEntry(log, entryId, { state: 'failed', error: this.extractHttpError(error, failureLabel) }),
       );
       this.activeEntryId.set(null);
       this.resetStreamingState();
+      return;
+    }
+
+    this.activeCommandId.set(commandId);
+    try {
+      await this.syncActiveCommand(commandId);
+    } catch {
+      // The command runs anyway: its live events and final `command.updated`
+      // still finish the entry, so it is not marked failed here.
     }
   }
 
@@ -1222,8 +1273,13 @@ export class AppComponent implements OnDestroy {
     throw new Error('Command timed out while waiting for completion');
   }
 
-  private handleCommandEvent(payload: Record<string, unknown>): void {
+  private handleCommandEvent(payload: Record<string, unknown>, replay = false): void {
     if (payload['command_id'] !== this.activeCommandId()) {
+      return;
+    }
+    if (!replay && this.syncBuffer !== null) {
+      // A fetch + replay is in flight: apply after it, in sequence order.
+      this.syncBuffer.push(payload);
       return;
     }
 
@@ -1303,18 +1359,40 @@ export class AppComponent implements OnDestroy {
   }
 
   private async syncActiveCommand(commandId: string): Promise<void> {
-    const command = await firstValueFrom(this.commandService.getCommand(commandId));
+    // Live deltas arriving during the fetch would otherwise advance the sequence
+    // past the replay and drop the start of the answer: hold them until after.
+    this.syncBuffer = [];
+    let command: Command;
+    try {
+      command = await firstValueFrom(this.commandService.getCommand(commandId));
+    } catch (error) {
+      this.flushSyncBuffer();
+      throw error;
+    }
     if (command.id !== this.activeCommandId()) {
+      this.syncBuffer = null;
       return;
     }
     this.ensureActiveEntry(command);
 
     for (const event of command.events) {
-      this.handleCommandEvent({
-        command_id: command.id,
-        event,
-      });
+      this.handleCommandEvent({ command_id: command.id, event }, true);
     }
+    this.flushSyncBuffer();
+
+    // Cards still pending here but no longer pending on the server are dead.
+    const serverPending = new Set(
+      (command.permission_requests ?? [])
+        .filter((request) => request.decision === 'pending')
+        .map((request) => request.request_id),
+    );
+    this.entries.update((log) =>
+      log.map((entry) =>
+        entry.kind === 'permission' && entry.decision === 'pending' && !serverPending.has(entry.requestId)
+          ? { ...entry, decision: 'expired' as const }
+          : entry,
+      ),
+    );
 
     // A permission can be raised while the browser is not listening (page
     // reload, dropped socket): recover it from the command itself.
@@ -1330,6 +1408,14 @@ export class AppComponent implements OnDestroy {
 
     if (FINAL_COMMAND_STATUSES.has(command.status)) {
       this.handleCommandUpdated({ command });
+    }
+  }
+
+  private flushSyncBuffer(): void {
+    const buffered = this.syncBuffer ?? [];
+    this.syncBuffer = null;
+    for (const payload of buffered) {
+      this.handleCommandEvent(payload, true);
     }
   }
 
@@ -1370,8 +1456,13 @@ export class AppComponent implements OnDestroy {
       try {
         await this.syncActiveCommand(activeCommandId);
       } catch {
+        if (entryId !== null) {
+          this.entries.update((log) => updateEntry(log, entryId, { state: 'cancelled' }));
+        }
+        this.closePendingPermissions('expired');
         this.activeCommandId.set(null);
         this.activeEntryId.set(null);
+        this.resetStreamingState();
       }
       return;
     }

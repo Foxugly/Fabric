@@ -188,7 +188,7 @@ export class MarkdownPipe implements PipeTransform {
         (keydown)="onKeydown($event)"
       ></textarea>
       <div class="chat-input__actions">
-        @if (busy()) {
+        @if (canStop()) {
           <button type="button" class="chat-input__stop" (click)="cancel.emit()">{{ 'chat.stop' | transloco }}</button>
         }
         <button type="submit" class="chat-input__send" [disabled]="disabled() || (busy() && !hasPending())">
@@ -481,6 +481,8 @@ export class MarkdownPipe implements PipeTransform {
 export class ChatViewComponent {
   readonly entries = input<ChatEntry[]>([]);
   readonly busy = input(false);
+  /** A remote command exists that Stop can cancel. */
+  readonly canStop = input(false);
   readonly disabled = input(false);
   readonly deciding = input(false);
   /** Earlier messages, oldest first, for ↑ / ↓. */
@@ -579,7 +581,10 @@ export class ChatViewComponent {
     const text = this.draft().trim();
     const pending = this.pendingRequestId();
     if (pending !== null) {
-      this.decideNow(pending, false, text);
+      // An empty Enter (a stray tap on a phone) must never refuse a tool call.
+      if (text.length > 0) {
+        this.decideNow(pending, false, text);
+      }
       return;
     }
     if (text.length === 0 || this.busy() || this.disabled()) {

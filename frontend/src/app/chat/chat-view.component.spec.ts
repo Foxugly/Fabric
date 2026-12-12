@@ -142,7 +142,22 @@ describe('ChatViewComponent', () => {
     ]);
   });
 
+  it('never denies a pending permission on an empty Enter', () => {
+    setup([
+      { id: 'p', kind: 'permission', requestId: 'r', tool: 'Bash', hint: 'rm x', decision: 'pending' },
+    ], { busy: true });
+    type('   ');
+    key('Enter');
+    expect(decisions).toEqual([]);
+  });
+
+  it('offers Stop only when there is a command to stop', () => {
+    const el = setup([], { busy: true });
+    expect(el.querySelector('.chat-input__stop')).toBeNull();
+  });
+
   it('stops the running turn', () => {
+    fixture.componentRef.setInput('canStop', true);
     const el = setup([], { busy: true });
     (el.querySelector('.chat-input__stop') as HTMLButtonElement).click();
     expect(cancels).toBe(1);
