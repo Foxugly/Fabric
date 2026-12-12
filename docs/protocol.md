@@ -27,6 +27,9 @@ Types implémentés dans cette première livraison :
 - `command.failed`
 - `error`
 
+`agent.hello` porte `version` (`<version du paquet>+g<commit court>`, voir
+`agent/README.md`) et `operating_system`.
+
 Le protocole partagé est implémenté dans [shared/protocol/messages.py](../shared/protocol/messages.py).
 
 Dans la première livraison, ce protocole transporte uniquement le provider de validation `echo`.

@@ -113,6 +113,18 @@ concerné (il s'authentifie par son jeton `Authorization: Bearer`).
 - La mise en place du MFA (migration `api_auth.0004`) révoque tous les refresh
   tokens existants : chacun se reconnecte et s'enrôle.
 
+## Lecture par Fleet (présence et version de l'agent)
+
+`GET /api/v1/fleet/agents/` (`backend/apps/agents/fleet.py`) donne à Fleet, le
+tableau de bord en lecture seule de la flotte, la présence et la version de
+chaque agent : `name`, `status`, `online`, `version`, `last_connected_at`,
+`last_activity_at` — rien d'autre (ni id, ni propriétaire, ni OS, ni jeton).
+Authentification : `Authorization: Bearer <FABRIC_FLEET_READ_TOKEN>` (32
+caractères minimum, comparaison à temps constant), distinct de tout jeton
+utilisateur ou agent ; ni JWT ni session n'ouvrent cette vue. Sans le paramètre,
+l'endpoint répond 404. Lecture seule (405 sur toute écriture), throttling anonyme
+par IP, `Cache-Control: no-store`. Même valeur côté Fleet : `/fleet/prod/FLEET_FABRIC_TOKEN`.
+
 ## Structure
 
 ```text

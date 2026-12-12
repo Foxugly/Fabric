@@ -289,6 +289,13 @@ FABRIC_MFA_LOCKOUT_THRESHOLD = 10
 FABRIC_MFA_LOCKOUT_SECONDS = int(_env("FABRIC_MFA_LOCKOUT_SECONDS", str(24 * 3600)))
 FABRIC_MFA_ISSUER = "Fabric"
 
+#: Bearer token of Fleet, the owner's read-only fleet dashboard, for
+#: `GET /api/v1/fleet/agents/` (agent presence and version, apps/agents/fleet.py).
+#: Empty = the endpoint answers 404. Same value as Fleet's FLEET_FABRIC_TOKEN.
+FABRIC_FLEET_READ_TOKEN = _env("FABRIC_FLEET_READ_TOKEN")
+if FABRIC_FLEET_READ_TOKEN and len(FABRIC_FLEET_READ_TOKEN) < 32:
+    raise ImproperlyConfigured("FABRIC_FLEET_READ_TOKEN must be 32+ characters")
+
 #: An agent grants remote code execution on the machine it runs on. Outside debug
 #: Fabric is assumed reachable from the Internet, so transport security is
 #: mandatory rather than optional.

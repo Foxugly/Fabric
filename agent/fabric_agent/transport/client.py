@@ -28,6 +28,7 @@ from fabric_agent.permissions import (
     PermissionRequest,
 )
 from fabric_agent.transport.connectivity import ConnectivityWatchdog
+from fabric_agent.version import agent_version
 
 
 @dataclass(slots=True)
@@ -136,7 +137,7 @@ class AgentWebSocketClient:
                     message_type="agent.hello",
                     correlation_id=self._config.agent_id,
                     payload={
-                        "version": "0.1.0",
+                        "version": agent_version(),
                         "operating_system": platform.platform(),
                     },
                 )

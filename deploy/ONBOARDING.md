@@ -65,6 +65,9 @@ put JWT_REFRESH_DAYS      7
 # (HKDF) de SECRET_KEY. La changer (ou changer SECRET_KEY sans elle) rend les
 # secrets enrôlés illisibles -> reset_mfa pour chaque utilisateur.
 # put FABRIC_MFA_ENCRYPTION_KEY "$(openssl rand -base64 48)" SecureString
+# Lecture de la présence/version des agents par Fleet (optionnel, sinon 404) :
+# même valeur que /fleet/prod/FLEET_FABRIC_TOKEN. 32+ caractères.
+# put FABRIC_FLEET_READ_TOKEN "$(openssl rand -hex 32)" SecureString
 
 # DB_* 6-var convention (§3.13)
 put DB_ENGINE postgresql

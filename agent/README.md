@@ -131,6 +131,19 @@ Les variables non secrètes (`FABRIC_SERVER_WS_URL`, `FABRIC_AGENT_ID`) se
 définissent comme variables d'environnement **utilisateur** (`setx`). Le jeton
 reste dans le fichier ci-dessus, jamais dans la tâche ni dans un `.cmd`.
 
+## Version annoncée et mise à jour
+
+À la connexion, l'agent annonce dans `agent.hello` la version
+`<version de pyproject>+g<12 premiers caractères du commit>` : le commit est le
+`HEAD` du checkout Fabric d'où il tourne (`git rev-parse HEAD`, lu une fois au
+démarrage ; sans git ou hors checkout, la version seule). Fabric la stocke comme
+version de l'agent, et Fleet (tableau de bord de la flotte) la compare à `main`
+sur GitHub : l'agent est « à jour » si son commit contient le dernier commit de
+`main` qui touche `agent/` ou `shared/`.
+
+Après une mise à jour de Fabric : `git pull` dans le checkout, puis redémarrer
+l'agent (la tâche planifiée « Fabric agent ») ; la version annoncée suit.
+
 ## Développement
 
 `run-fabric-dev.cmd` lance l'agent contre `ws://127.0.0.1:8000` avec
