@@ -87,7 +87,6 @@
     "switch": "Change language"
   },
   "chat": {
-    "empty": "Write to Claude. A line starting with ! runs a PowerShell command.",
     "placeholder": "Write to Claude… (! = PowerShell command)",
     "reasonPlaceholder": "Reason for refusing (optional), then Enter",
     "send": "Send",
@@ -100,7 +99,15 @@
     "permissionAsk": "Claude asks permission: {{tool}}",
     "allowed": "Allowed",
     "denied": "Denied",
-    "expired": "No answer"
+    "expired": "No answer",
+    "help": {
+      "title": "How does it work?",
+      "write": "Type your request in the box at the bottom and press Enter: Claude works on your PC and answers here.",
+      "powershell": "A line starting with ! runs a PowerShell command on the PC (e.g. !dir).",
+      "folder": "The working folder (at the top, or under « Settings » on a phone) is the folder on the PC where Claude works: pick it with « Browse ».",
+      "mode": "The permission mode says what Claude may do without asking you; « Ask before each action » is the safest.",
+      "history": "Your earlier conversations are in « History »."
+    }
   },
   "folders": {
     "title": "Choose the working folder",
@@ -125,5 +132,38 @@
     "delete": "Delete",
     "confirmDelete": "Delete “{{title}}”?",
     "note": "Kept 30 days after the last message."
+  },
+  "theme": {
+    "toLight": "Switch to light display",
+    "toDark": "Switch to dark display"
+  },
+  "tips": {
+    "settings": "Show the settings (folder, mode, history…)",
+    "agent": "Choose the PC to control",
+    "workingDirectory": "The folder on the PC where Claude works (your project)",
+    "browse": "Pick the folder from the list of folders on the PC",
+    "permissionMode": "Permission mode: what Claude may do without asking you",
+    "history": "See or reopen your earlier conversations with Claude",
+    "newConversation": "Start afresh: the current conversation stays in History",
+    "closePowerShell": "Close the PowerShell session opened by « ! » commands",
+    "notifications": "Get an alert on your phone when Claude needs you",
+    "signOut": "Sign out of Fabric"
+  },
+  "agentHelp": {
+    "open": "What to do if the PC is offline?",
+    "title": "Your PC is offline",
+    "titleNoAgent": "No PC connected",
+    "now": "Current status:",
+    "noAgent": "No PC is linked to your account yet: the Fabric agent must first be installed on the PC (see agent/README.md).",
+    "what": "Fabric talks to Claude through a small program installed on your Windows PC: the agent. While it is not running, no message can be sent.",
+    "auto": "It normally starts by itself when you open your Windows session (scheduled task « Fabric agent »).",
+    "restartTitle": "Restart it by hand",
+    "restart1": "On the PC, open PowerShell (Start menu, type « PowerShell »).",
+    "restart2": "Paste this command and press Enter:",
+    "restart3": "Wait a few seconds: the dot at the top of the screen turns green.",
+    "stillTitle": "Still offline?",
+    "still1": "Check that the PC is on (not asleep) and connected to the internet.",
+    "still2": "After a Fabric update, the agent must be updated too. In PowerShell, go to the Fabric folder on the PC, then run:",
+    "close": "Got it"
   }
 }

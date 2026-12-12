@@ -12,6 +12,11 @@ import { AuthService } from './app/services/auth.service';
 import { AVAILABLE_LANGS, DEFAULT_LANG, FALLBACK_LANG } from './app/i18n/available-languages';
 import { LanguageService } from './app/i18n/language.service';
 import { TranslocoHttpLoader } from './app/i18n/transloco-loader';
+import { applyTheme } from './app/theme.service';
+
+// Light or dark, before anything renders (the CSP blocks an inline script in
+// index.html that would do it even earlier).
+applyTheme();
 
 // Before bootstrap, so a failure during startup is still reported.
 const sentryEnabled = initSentry();

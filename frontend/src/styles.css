@@ -1,8 +1,107 @@
+/*
+ * Colour tokens. Dark is the default (the original look); light applies when
+ * <html data-theme="light"> is set by ThemeService (theme.service.ts), from the
+ * operator's choice or, failing one, `prefers-color-scheme`.
+ * Component styles use only these variables: never a raw colour.
+ */
 :root {
   color-scheme: dark;
+  --bg: #0f1419;
+  --bg-deep: #0b1015;
+  --surface: #111827;
+  --surface-2: #1f2937;
+  --border: #1f2a37;
+  --border-strong: #25384a;
+  --border-2: #374151;
+  --code-bg: #0b1220;
+  --pre-bg: #05080c;
+  --text: #e7edf3;
+  --text-soft: #d9e2ec;
+  --text-strong: #e5edf5;
+  --muted: #94a3b8;
+  --muted-2: #8b9bb0;
+  --faint: #475569;
+  --accent: #1d4ed8;
+  --accent-border: #3267c3;
+  --on-accent: #f8fbff;
+  --on-secondary: #f8fbff;
+  --link: #93c5fd;
+  --selected: #172554;
+  --danger-text: #fca5a5;
+  --danger-bg: #3a1d1d;
+  --danger-border: #c53030;
+  --danger-on: #ffd7d7;
+  --danger: #b91c1c;
+  --danger-border-2: #dd3333;
+  --success: #15803d;
+  --success-border: #1a9c4b;
+  --warn-text: #fbbf24;
+  --dot-ok: #22c55e;
+  --dot-warn: #f59e0b;
+  --dot-bad: #ef4444;
+  --dot-idle: #64748b;
+  --shell-bg: #1a1f26;
+  --shell-border: #2f3742;
+  --shell-text: #d4d9e0;
+  --perm-bg: #2b2410;
+  --perm-border: #b78a2b;
+  --perm-title: #ffd98a;
+  --perm-text: #d8c9a4;
+  --help-bg: #111a26;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --shadow: rgba(0, 0, 0, 0.5);
+
   font-family: Inter, "Segoe UI", sans-serif;
-  background: #0f1419;
-  color: #e7edf3;
+  background: var(--bg);
+  color: var(--text);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-deep: #f1f4f8;
+  --surface: #ffffff;
+  --surface-2: #e9eef4;
+  --border: #dde3ea;
+  --border-strong: #b8c4d1;
+  --border-2: #c3ccd6;
+  --code-bg: #eef2f7;
+  --pre-bg: #f6f8fa;
+  --text: #1a2430;
+  --text-soft: #1f2a37;
+  --text-strong: #111827;
+  --muted: #4a5668;
+  --muted-2: #586579;
+  --faint: #94a3b8;
+  --accent: #1d4ed8;
+  --accent-border: #1e40af;
+  --on-accent: #ffffff;
+  --on-secondary: #1a2430;
+  --link: #1d4ed8;
+  --selected: #dbe6fd;
+  --danger-text: #b91c1c;
+  --danger-bg: #fdecec;
+  --danger-border: #e5a3a3;
+  --danger-on: #7f1d1d;
+  --danger: #b91c1c;
+  --danger-border-2: #991b1b;
+  --success: #15803d;
+  --success-border: #166534;
+  --warn-text: #92400e;
+  --dot-ok: #16a34a;
+  --dot-warn: #d97706;
+  --dot-bad: #dc2626;
+  --dot-idle: #64748b;
+  --shell-bg: #f6f8fa;
+  --shell-border: #d0d7de;
+  --shell-text: #1f2328;
+  --perm-bg: #fff8e6;
+  --perm-border: #d4a72c;
+  --perm-title: #6b4400;
+  --perm-text: #5c4a1e;
+  --help-bg: #ffffff;
+  --scrim: rgba(15, 23, 42, 0.35);
+  --shadow: rgba(15, 23, 42, 0.18);
 }
 
 * {
@@ -13,8 +112,8 @@ html,
 body {
   margin: 0;
   min-height: 100%;
-  background: #0f1419;
-  color: #e7edf3;
+  background: var(--bg);
+  color: var(--text);
 }
 
 body {

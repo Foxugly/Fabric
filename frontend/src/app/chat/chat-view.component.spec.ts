@@ -54,6 +54,18 @@ describe('ChatViewComponent', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('explains what to do when the conversation is empty', () => {
+    const el = setup([]);
+    const items = el.querySelectorAll('.chat-help li');
+    expect(items.length).toBe(5);
+    expect(items[1].textContent).toContain('chat.help.powershell');
+  });
+
+  it('hides the help once there is a message', () => {
+    const el = setup([{ id: 'n1', kind: 'notice', text: 'x' } as ChatEntry]);
+    expect(el.querySelector('.chat-help')).toBeNull();
+  });
+
   it('sends on Enter and clears the box', () => {
     setup([]);
     type('  bonjour ');

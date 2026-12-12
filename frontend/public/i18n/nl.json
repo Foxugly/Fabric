@@ -87,7 +87,6 @@
     "switch": "Taal wijzigen"
   },
   "chat": {
-    "empty": "Schrijf naar Claude. Een regel die met ! begint, voert een PowerShell-opdracht uit.",
     "placeholder": "Schrijf naar Claude… (! = PowerShell-opdracht)",
     "reasonPlaceholder": "Reden van weigering (optioneel), dan Enter",
     "send": "Versturen",
@@ -100,7 +99,15 @@
     "permissionAsk": "Claude vraagt toestemming: {{tool}}",
     "allowed": "Toegestaan",
     "denied": "Geweigerd",
-    "expired": "Geen antwoord"
+    "expired": "Geen antwoord",
+    "help": {
+      "title": "Hoe werkt het?",
+      "write": "Typ je vraag in het vak onderaan en druk op Enter: Claude werkt op je pc en antwoordt hier.",
+      "powershell": "Een regel die begint met ! voert een PowerShell-opdracht uit op de pc (bv. !dir).",
+      "folder": "De werkmap (bovenaan, of onder « Instellingen » op een telefoon) is de map op de pc waarin Claude werkt: kies ze met « Bladeren ».",
+      "mode": "De toestemmingsmodus bepaalt wat Claude mag doen zonder het te vragen; « Vragen vóór elke actie » is het veiligst.",
+      "history": "Je eerdere gesprekken staan in « Geschiedenis »."
+    }
   },
   "folders": {
     "title": "Werkmap kiezen",
@@ -125,5 +132,38 @@
     "delete": "Verwijderen",
     "confirmDelete": "“{{title}}” verwijderen?",
     "note": "Bewaard tot 30 dagen na het laatste bericht."
+  },
+  "theme": {
+    "toLight": "Naar lichte weergave",
+    "toDark": "Naar donkere weergave"
+  },
+  "tips": {
+    "settings": "Instellingen tonen (map, modus, geschiedenis…)",
+    "agent": "Kies de pc die je wilt bedienen",
+    "workingDirectory": "De map op de pc waarin Claude werkt (je project)",
+    "browse": "Kies de map uit de lijst met mappen op de pc",
+    "permissionMode": "Toestemmingsmodus: wat Claude mag doen zonder het je te vragen",
+    "history": "Je eerdere gesprekken met Claude bekijken of heropenen",
+    "newConversation": "Opnieuw beginnen: het huidige gesprek blijft in de Geschiedenis",
+    "closePowerShell": "De PowerShell-sessie sluiten die « ! »-opdrachten openden",
+    "notifications": "Een melding op je telefoon krijgen wanneer Claude je nodig heeft",
+    "signOut": "Afmelden bij Fabric"
+  },
+  "agentHelp": {
+    "open": "Wat te doen als de pc offline is?",
+    "title": "Je pc is offline",
+    "titleNoAgent": "Geen pc gekoppeld",
+    "now": "Huidige status:",
+    "noAgent": "Er is nog geen pc aan je account gekoppeld: de Fabric-agent moet eerst op de pc worden geïnstalleerd (zie agent/README.md).",
+    "what": "Fabric praat met Claude via een klein programma op je Windows-pc: de agent. Zolang die niet draait, kan er geen bericht vertrekken.",
+    "auto": "Normaal start hij vanzelf wanneer je je aanmeldt bij Windows (geplande taak « Fabric agent »).",
+    "restartTitle": "Handmatig herstarten",
+    "restart1": "Open op de pc PowerShell (Startmenu, typ « PowerShell »).",
+    "restart2": "Plak deze opdracht en druk op Enter:",
+    "restart3": "Wacht enkele seconden: het bolletje bovenaan het scherm wordt groen.",
+    "stillTitle": "Nog steeds offline?",
+    "still1": "Controleer of de pc aanstaat (niet in slaapstand) en met internet verbonden is.",
+    "still2": "Na een update van Fabric moet ook de agent worden bijgewerkt. Ga in PowerShell naar de Fabric-map op de pc en voer uit:",
+    "close": "Begrepen"
   }
 }
