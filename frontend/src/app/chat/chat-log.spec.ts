@@ -1,5 +1,5 @@
 import { TERMINAL_STORAGE_PREFIX } from '../services/auth.service';
-import { CHAT_LOG_STORAGE_KEY, ChatEntry, appendText, capLog, loadLog, updateEntry } from './chat-log';
+import { CHAT_LOG_STORAGE_KEY, ChatEntry, appendText, capLog, loadLog, openPermission, updateEntry } from './chat-log';
 import { routeChatLine } from './chat-input';
 
 const claude = (id: string, text: string): ChatEntry => ({ id, kind: 'claude', text, state: 'running' });
@@ -23,6 +23,24 @@ describe('chat log', () => {
   it('ignores a delta for an unknown entry', () => {
     const log = [claude('a', 'x')];
     expect(appendText(log, 'zz', 'y')).toEqual(log);
+  });
+
+  it('opens a permission card and expires any older pending one', () => {
+    const log: ChatEntry[] = [
+      { id: 'p1', kind: 'permission', requestId: 'old', tool: 'Bash', hint: '', decision: 'pending' },
+      { id: 'p0', kind: 'permission', requestId: 'done', tool: 'Bash', hint: '', decision: 'allowed' },
+    ];
+    const next = openPermission(log, { id: 'p2', kind: 'permission', requestId: 'new', tool: 'Write', hint: 'x', decision: 'pending' });
+    expect(next.map((e) => (e.kind === 'permission' ? `${e.requestId}:${e.decision}` : e.id))).toEqual([
+      'old:expired',
+      'done:allowed',
+      'new:pending',
+    ]);
+  });
+
+  it('does not reopen a request already shown', () => {
+    const card: ChatEntry = { id: 'p1', kind: 'permission', requestId: 'r', tool: 'Bash', hint: '', decision: 'pending' };
+    expect(openPermission([card], { ...card, id: 'p9' })).toEqual([card]);
   });
 
   it('patches one entry', () => {

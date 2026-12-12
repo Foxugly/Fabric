@@ -22,7 +22,7 @@ import { CommandService } from './services/command.service';
 import { EventStreamService } from './services/event-stream.service';
 import { RuntimeErrorService } from './services/runtime-error.service';
 import { routeChatLine } from './chat/chat-input';
-import { CHAT_LOG_STORAGE_KEY, ChatEntry, appendText, capLog, loadLog, newEntryId, updateEntry } from './chat/chat-log';
+import { CHAT_LOG_STORAGE_KEY, ChatEntry, appendText, capLog, loadLog, newEntryId, openPermission, updateEntry } from './chat/chat-log';
 import { ChatViewComponent } from './chat/chat-view.component';
 import {
   CLAUDE_PERMISSION_MODES,
@@ -141,7 +141,7 @@ interface PendingPermission {
             [deciding]="decidingPermission()"
             [history]="history()"
             (send)="onSend($event)"
-            (decide)="decidePermission($event.allowed, $event.reason)"
+            (decide)="decidePermission($event.requestId, $event.allowed, $event.reason)"
             (cancel)="cancelActiveCommand()"
           />
         </main>
@@ -1031,20 +1031,19 @@ export class AppComponent implements OnDestroy {
     };
     this.pendingPermission.set(pending);
 
-    // A reload replays the request: show its card once.
-    const known = this.entries().some(
-      (entry) => entry.kind === 'permission' && entry.requestId === pending.requestId,
+    // Shown once (a reload replays the request); an older pending card expires.
+    this.entries.update((log) =>
+      capLog(
+        openPermission(log, {
+          id: newEntryId(),
+          kind: 'permission',
+          requestId: pending.requestId,
+          tool: pending.toolName,
+          hint: this.summarizeToolInput(pending.toolInput),
+          decision: 'pending',
+        }),
+      ),
     );
-    if (!known) {
-      this.pushEntries({
-        id: newEntryId(),
-        kind: 'permission',
-        requestId: pending.requestId,
-        tool: pending.toolName,
-        hint: this.summarizeToolInput(pending.toolInput),
-        decision: 'pending',
-      });
-    }
   }
 
   /** The tool argument that makes the request decidable, for the card. */
@@ -1058,17 +1057,30 @@ export class AppComponent implements OnDestroy {
     return '';
   }
 
-  decidePermission(allowed: boolean, reason = ''): void {
-    void this.submitPermissionDecision(allowed, reason);
+  /** Answers the request the operator saw: a click on any other card does nothing. */
+  decidePermission(requestId: string, allowed: boolean, reason = ''): void {
+    void this.submitPermissionDecision(requestId, allowed, reason);
   }
 
   private async submitPermissionDecision(
+    requestId: string,
     allowed: boolean,
     reason: string,
   ): Promise<void> {
     const pending = this.pendingPermission();
     const commandId = this.activeCommandId();
     if (pending === null || this.decidingPermission()) {
+      return;
+    }
+    if (pending.requestId !== requestId) {
+      // A stale card: never let it answer the request currently waiting.
+      this.entries.update((log) =>
+        log.map((entry) =>
+          entry.kind === 'permission' && entry.requestId === requestId && entry.decision === 'pending'
+            ? { ...entry, decision: 'expired' as const }
+            : entry,
+        ),
+      );
       return;
     }
     if (commandId === null) {

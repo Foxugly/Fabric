@@ -115,7 +115,7 @@ describe('ChatViewComponent', () => {
       { id: 'p', kind: 'permission', requestId: 'r', tool: 'Bash', hint: 'rm x', decision: 'pending' },
     ], { busy: true });
     (el.querySelector('.permission__allow') as HTMLButtonElement).click();
-    expect(decisions).toEqual([{ allowed: true, reason: '' }]);
+    expect(decisions).toEqual([{ requestId: 'r', allowed: true, reason: '' }]);
   });
 
   it('sends a typed message as the refusal reason while a permission is pending', () => {
@@ -124,8 +124,22 @@ describe('ChatViewComponent', () => {
     ], { busy: true });
     type('pas ce fichier');
     key('Enter');
-    expect(decisions).toEqual([{ allowed: false, reason: 'pas ce fichier' }]);
+    expect(decisions).toEqual([{ requestId: 'r', allowed: false, reason: 'pas ce fichier' }]);
     expect(sent).toEqual([]);
+  });
+
+  it('binds each card buttons to its own request', () => {
+    const el = setup([
+      { id: 'p1', kind: 'permission', requestId: 'old', tool: 'Bash', hint: 'a', decision: 'pending' },
+      { id: 'p2', kind: 'permission', requestId: 'new', tool: 'Bash', hint: 'b', decision: 'pending' },
+    ], { busy: true });
+    (el.querySelectorAll('.permission__deny')[0] as HTMLButtonElement).click();
+    type('non');
+    key('Enter');
+    expect(decisions).toEqual([
+      { requestId: 'old', allowed: false, reason: '' },
+      { requestId: 'new', allowed: false, reason: 'non' },
+    ]);
   });
 
   it('stops the running turn', () => {

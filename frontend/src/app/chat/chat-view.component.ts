@@ -21,6 +21,8 @@ import { ChatEntry } from './chat-log';
 import { Block, parseMarkdown } from './markdown';
 
 export interface PermissionDecision {
+  /** The request the clicked card shows: the app refuses any other. */
+  requestId: string;
   allowed: boolean;
   reason: string;
 }
@@ -136,10 +138,10 @@ export class MarkdownPipe implements PipeTransform {
               </div>
               @if (entry.decision === 'pending') {
                 <div class="permission__actions">
-                  <button type="button" class="permission__allow" [disabled]="deciding()" (click)="decideNow(true)">
+                  <button type="button" class="permission__allow" [disabled]="deciding()" (click)="decideNow(entry.requestId, true)">
                     {{ 'approval.allow' | transloco }}
                   </button>
-                  <button type="button" class="permission__deny" [disabled]="deciding()" (click)="decideNow(false)">
+                  <button type="button" class="permission__deny" [disabled]="deciding()" (click)="decideNow(entry.requestId, false)">
                     {{ 'approval.deny' | transloco }}
                   </button>
                 </div>
@@ -529,7 +531,19 @@ export class ChatViewComponent {
   }
 
   hasPending(): boolean {
-    return this.entries().some((entry) => entry.kind === 'permission' && entry.decision === 'pending');
+    return this.pendingRequestId() !== null;
+  }
+
+  /** The newest card still waiting for an answer (a typed message answers it). */
+  private pendingRequestId(): string | null {
+    const entries = this.entries();
+    for (let i = entries.length - 1; i >= 0; i -= 1) {
+      const entry = entries[i];
+      if (entry.kind === 'permission' && entry.decision === 'pending') {
+        return entry.requestId;
+      }
+    }
+    return null;
   }
 
   focus(): void {
@@ -563,8 +577,9 @@ export class ChatViewComponent {
 
   submit(): void {
     const text = this.draft().trim();
-    if (this.hasPending()) {
-      this.decideNow(false, text);
+    const pending = this.pendingRequestId();
+    if (pending !== null) {
+      this.decideNow(pending, false, text);
       return;
     }
     if (text.length === 0 || this.busy() || this.disabled()) {
@@ -576,11 +591,11 @@ export class ChatViewComponent {
     this.stickToBottom = true;
   }
 
-  decideNow(allowed: boolean, reason = ''): void {
+  decideNow(requestId: string, allowed: boolean, reason = ''): void {
     if (this.deciding()) {
       return;
     }
-    this.decide.emit({ allowed, reason });
+    this.decide.emit({ requestId, allowed, reason });
     if (reason.length > 0) {
       this.setDraft('');
     }

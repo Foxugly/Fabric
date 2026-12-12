@@ -50,6 +50,24 @@ export function appendText(log: ChatEntry[], id: string, delta: string): ChatEnt
   });
 }
 
+/**
+ * Shows a permission card. Claude asks one question at a time, so any older card
+ * still pending is stale: it is expired, never left with live buttons. A request
+ * already shown (replayed after a reload) is not added twice.
+ */
+export function openPermission(
+  log: ChatEntry[],
+  card: Extract<ChatEntry, { kind: 'permission' }>,
+): ChatEntry[] {
+  if (log.some((entry) => entry.kind === 'permission' && entry.requestId === card.requestId)) {
+    return log;
+  }
+  const expired = log.map((entry) =>
+    entry.kind === 'permission' && entry.decision === 'pending' ? { ...entry, decision: 'expired' as const } : entry,
+  );
+  return [...expired, card];
+}
+
 export function updateEntry(log: ChatEntry[], id: string, patch: Partial<ChatEntry>): ChatEntry[] {
   return log.map((entry) => (entry.id === id ? ({ ...entry, ...patch } as ChatEntry) : entry));
 }
