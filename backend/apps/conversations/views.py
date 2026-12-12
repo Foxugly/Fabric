@@ -3,14 +3,17 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from django.db import transaction
+from django.shortcuts import get_object_or_404
 from rest_framework import response, serializers, status, viewsets
 
 from apps.agents.services import dispatch_command
-from apps.commands.models import Command
+from apps.commands.models import Command, CommandStatus
 from apps.conversations.models import Conversation, Message
 from apps.conversations.serializers import (
     ConversationCreateSerializer,
     ConversationSerializer,
+    ConversationUpdateSerializer,
     MessageCreateSerializer,
     MessageSerializer,
 )
@@ -26,9 +29,23 @@ CONVERSATION_TIMEOUT_SECONDS = 1200
 #: Same default as the terminal. The PC's `policy.toml` has the last word: a
 #: mode it does not list makes the turn fail with `policy_refused`.
 CLAUDE_DEFAULT_PERMISSION_MODE = "bypassPermissions"
+#: A conversation whose turn is still on the PC cannot be deleted: the agent's
+#: answer would arrive for a command that no longer exists.
+IN_FLIGHT_STATUSES = (
+    CommandStatus.PENDING,
+    CommandStatus.DISPATCHED,
+    CommandStatus.RUNNING,
+    CommandStatus.WAITING_USER_ACTION,
+)
 
 
-def _build_payload(conversation: Conversation, content: str) -> dict[str, Any]:
+def _build_payload(
+    conversation: Conversation,
+    content: str,
+    *,
+    permission_mode: str | None = None,
+    working_directory: str = "",
+) -> dict[str, Any]:
     """Carry the provider session forward so a conversation is really one thread.
 
     `Conversation.external_id` holds the upstream session id (the Claude Code
@@ -37,7 +54,9 @@ def _build_payload(conversation: Conversation, content: str) -> dict[str, Any]:
     """
     payload: dict[str, Any] = {"text": content}
     if conversation.provider == "claude_code_local":
-        payload["permission_mode"] = CLAUDE_DEFAULT_PERMISSION_MODE
+        payload["permission_mode"] = permission_mode or CLAUDE_DEFAULT_PERMISSION_MODE
+        if working_directory:
+            payload["working_directory"] = working_directory
     if conversation.external_id:
         payload["session_id"] = conversation.external_id
     return payload
@@ -81,6 +100,24 @@ class ConversationViewSet(viewsets.GenericViewSet[Conversation]):
         output = ConversationSerializer(conversation)
         return response.Response(output.data, status=status.HTTP_201_CREATED)
 
+    def partial_update(self, request: Any, pk: str | None = None) -> response.Response:
+        conversation = self.get_object()
+        serializer = ConversationUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        conversation.title = serializer.validated_data["title"]
+        conversation.save(update_fields=["title", "updated_at"])
+        return response.Response(ConversationSerializer(conversation).data)
+
+    def destroy(self, request: Any, pk: str | None = None) -> response.Response:
+        conversation = self.get_object()
+        if conversation.commands.filter(status__in=IN_FLIGHT_STATUSES).exists():
+            return response.Response(
+                {"detail": "A turn is still running in this conversation."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        conversation.delete()
+        return response.Response(status=status.HTTP_204_NO_CONTENT)
+
 
 class MessageViewSet(viewsets.GenericViewSet[Message]):
     serializer_class = MessageSerializer
@@ -107,9 +144,8 @@ class MessageViewSet(viewsets.GenericViewSet[Message]):
             raise serializers.ValidationError(
                 {"conversation": "Conversation is required"}
             )
-        conversation = Conversation.objects.get(
-            id=conversation_pk,
-            owner_id=request.user.id,
+        conversation = get_object_or_404(
+            Conversation, id=conversation_pk, owner_id=request.user.id
         )
         action = PROVIDER_ACTIONS.get(conversation.provider)
         if action is None:
@@ -117,20 +153,30 @@ class MessageViewSet(viewsets.GenericViewSet[Message]):
                 {"provider": f"Unsupported provider {conversation.provider}"}
             )
 
-        command = Command.objects.create(
-            requested_by=request.user,
-            agent=conversation.agent,
-            conversation=conversation,
-            provider=conversation.provider,
-            action=action,
-            payload=_build_payload(conversation, serializer.validated_data["content"]),
-            timeout_seconds=CONVERSATION_TIMEOUT_SECONDS,
-        )
-        create_message_pair_for_command(
-            conversation_id=str(conversation.id),
-            user_content=serializer.validated_data["content"],
-            command=command,
-        )
+        working_directory = serializer.validated_data.get("working_directory", "")
+        with transaction.atomic():
+            command = Command.objects.create(
+                requested_by=request.user,
+                agent=conversation.agent,
+                conversation=conversation,
+                provider=conversation.provider,
+                action=action,
+                payload=_build_payload(
+                    conversation,
+                    serializer.validated_data["content"],
+                    permission_mode=serializer.validated_data.get("permission_mode"),
+                    working_directory=working_directory,
+                ),
+                timeout_seconds=CONVERSATION_TIMEOUT_SECONDS,
+            )
+            create_message_pair_for_command(
+                conversation_id=str(conversation.id),
+                user_content=serializer.validated_data["content"],
+                command=command,
+            )
+            if conversation.working_directory != working_directory:
+                conversation.working_directory = working_directory
+                conversation.save(update_fields=["working_directory", "updated_at"])
         dispatch_command(command)
         output = MessageSerializer(command.assistant_message)
         return response.Response(
