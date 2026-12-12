@@ -4,7 +4,13 @@
   },
   "status": {
     "sessionOpen": "sessione aperta",
-    "running": "in corso"
+    "running": "in corso",
+    "online": "connesso",
+    "busy": "occupato",
+    "connecting": "connessione…",
+    "offline": "non in linea",
+    "error": "errore",
+    "disabled": "disattivato"
   },
   "toolbar": {
     "workingDirectoryPlaceholder": "Cartella di lavoro (es. C:\\Projects\\mio-repo)",
@@ -15,7 +21,8 @@
     "newConversation": "Nuova conversazione",
     "closePowerShell": "Chiudi PowerShell",
     "settings": "Impostazioni",
-    "hideSettings": "Nascondi"
+    "hideSettings": "Nascondi",
+    "browse": "Sfoglia"
   },
   "approval": {
     "allow": "Autorizza",
@@ -93,5 +100,21 @@
     "allowed": "Autorizzato",
     "denied": "Rifiutato",
     "expired": "Nessuna risposta"
+  },
+  "folders": {
+    "title": "Scegli la cartella di lavoro",
+    "up": "Cartella superiore",
+    "choose": "Scegli questa cartella",
+    "close": "Chiudi",
+    "empty": "Nessuna sottocartella.",
+    "loading": "Lettura della cartella sul PC…"
+  },
+  "mode": {
+    "bypassPermissions": "Consenti tutto",
+    "default": "Chiedi prima di ogni azione",
+    "acceptEdits": "Consenti modifiche ai file",
+    "plan": "Sola lettura",
+    "auto": "Automatico",
+    "manual": "Manuale"
   }
 }

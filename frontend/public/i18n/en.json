@@ -4,7 +4,13 @@
   },
   "status": {
     "sessionOpen": "session open",
-    "running": "running"
+    "running": "running",
+    "online": "online",
+    "busy": "busy",
+    "connecting": "connecting…",
+    "offline": "offline",
+    "error": "error",
+    "disabled": "disabled"
   },
   "toolbar": {
     "workingDirectoryPlaceholder": "Working directory (e.g. C:\\Projects\\my-repo)",
@@ -15,7 +21,8 @@
     "newConversation": "New conversation",
     "closePowerShell": "Close PowerShell",
     "settings": "Settings",
-    "hideSettings": "Hide"
+    "hideSettings": "Hide",
+    "browse": "Browse"
   },
   "approval": {
     "allow": "Allow",
@@ -93,5 +100,21 @@
     "allowed": "Allowed",
     "denied": "Denied",
     "expired": "No answer"
+  },
+  "folders": {
+    "title": "Choose the working folder",
+    "up": "Parent folder",
+    "choose": "Choose this folder",
+    "close": "Close",
+    "empty": "No sub-folder.",
+    "loading": "Reading the folder on the PC…"
+  },
+  "mode": {
+    "bypassPermissions": "Allow everything",
+    "default": "Ask before each action",
+    "acceptEdits": "Allow file edits",
+    "plan": "Read only",
+    "auto": "Automatic",
+    "manual": "Manual"
   }
 }

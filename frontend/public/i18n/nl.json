@@ -4,7 +4,13 @@
   },
   "status": {
     "sessionOpen": "sessie open",
-    "running": "bezig"
+    "running": "bezig",
+    "online": "verbonden",
+    "busy": "bezig",
+    "connecting": "verbinden…",
+    "offline": "offline",
+    "error": "fout",
+    "disabled": "uitgeschakeld"
   },
   "toolbar": {
     "workingDirectoryPlaceholder": "Werkmap (bv. C:\\Projects\\mijn-repo)",
@@ -15,7 +21,8 @@
     "newConversation": "Nieuw gesprek",
     "closePowerShell": "PowerShell sluiten",
     "settings": "Instellingen",
-    "hideSettings": "Verbergen"
+    "hideSettings": "Verbergen",
+    "browse": "Bladeren"
   },
   "approval": {
     "allow": "Toestaan",
@@ -93,5 +100,21 @@
     "allowed": "Toegestaan",
     "denied": "Geweigerd",
     "expired": "Geen antwoord"
+  },
+  "folders": {
+    "title": "Werkmap kiezen",
+    "up": "Bovenliggende map",
+    "choose": "Deze map kiezen",
+    "close": "Sluiten",
+    "empty": "Geen submappen.",
+    "loading": "Map op de pc lezen…"
+  },
+  "mode": {
+    "bypassPermissions": "Alles toestaan",
+    "default": "Vragen vóór elke actie",
+    "acceptEdits": "Bestandswijzigingen toestaan",
+    "plan": "Alleen lezen",
+    "auto": "Automatisch",
+    "manual": "Handmatig"
   }
 }

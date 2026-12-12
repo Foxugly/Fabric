@@ -4,7 +4,13 @@
   },
   "status": {
     "sessionOpen": "sesión abierta",
-    "running": "en curso"
+    "running": "en curso",
+    "online": "conectado",
+    "busy": "ocupado",
+    "connecting": "conectando…",
+    "offline": "desconectado",
+    "error": "error",
+    "disabled": "desactivado"
   },
   "toolbar": {
     "workingDirectoryPlaceholder": "Directorio de trabajo (p. ej. C:\\Projects\\mi-repo)",
@@ -15,7 +21,8 @@
     "newConversation": "Nueva conversación",
     "closePowerShell": "Cerrar PowerShell",
     "settings": "Ajustes",
-    "hideSettings": "Ocultar"
+    "hideSettings": "Ocultar",
+    "browse": "Examinar"
   },
   "approval": {
     "allow": "Autorizar",
@@ -93,5 +100,21 @@
     "allowed": "Autorizado",
     "denied": "Rechazado",
     "expired": "Sin respuesta"
+  },
+  "folders": {
+    "title": "Elegir la carpeta de trabajo",
+    "up": "Carpeta superior",
+    "choose": "Elegir esta carpeta",
+    "close": "Cerrar",
+    "empty": "Ninguna subcarpeta.",
+    "loading": "Leyendo la carpeta en el PC…"
+  },
+  "mode": {
+    "bypassPermissions": "Permitir todo",
+    "default": "Preguntar antes de cada acción",
+    "acceptEdits": "Permitir cambios en archivos",
+    "plan": "Solo lectura",
+    "auto": "Automático",
+    "manual": "Manual"
   }
 }

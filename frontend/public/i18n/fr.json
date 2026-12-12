@@ -4,7 +4,13 @@
   },
   "status": {
     "sessionOpen": "session ouverte",
-    "running": "en cours"
+    "running": "en cours",
+    "online": "connecté",
+    "busy": "occupé",
+    "connecting": "connexion…",
+    "offline": "hors ligne",
+    "error": "erreur",
+    "disabled": "désactivé"
   },
   "toolbar": {
     "workingDirectoryPlaceholder": "Répertoire de travail (ex. C:\\Projects\\mon-depot)",
@@ -15,7 +21,8 @@
     "newConversation": "Nouvelle conversation",
     "closePowerShell": "Fermer PowerShell",
     "settings": "Réglages",
-    "hideSettings": "Masquer"
+    "hideSettings": "Masquer",
+    "browse": "Parcourir"
   },
   "approval": {
     "allow": "Autoriser",
@@ -93,5 +100,21 @@
     "allowed": "Autorisé",
     "denied": "Refusé",
     "expired": "Sans réponse"
+  },
+  "folders": {
+    "title": "Choisir le dossier de travail",
+    "up": "Dossier parent",
+    "choose": "Choisir ce dossier",
+    "close": "Fermer",
+    "empty": "Aucun sous-dossier.",
+    "loading": "Lecture du dossier sur le PC…"
+  },
+  "mode": {
+    "bypassPermissions": "Tout autoriser",
+    "default": "Demander avant chaque action",
+    "acceptEdits": "Autoriser les modifications de fichiers",
+    "plan": "Lecture seule",
+    "auto": "Automatique",
+    "manual": "Manuel"
   }
 }
