@@ -8,12 +8,12 @@
   },
   "toolbar": {
     "workingDirectoryPlaceholder": "Directorio de trabajo (p. ej. C:\\Projects\\mi-repo)",
-    "open": "Abrir",
-    "close": "Cerrar",
-    "cancel": "Cancelar",
-    "copyOutput": "Copiar la salida",
     "notifications": "Notificaciones",
-    "signOut": "Cerrar sesión"
+    "signOut": "Cerrar sesión",
+    "agent": "PC",
+    "permissionMode": "Modo de autorización de Claude",
+    "newConversation": "Nueva conversación",
+    "closePowerShell": "Cerrar PowerShell"
   },
   "approval": {
     "allow": "Autorizar",
@@ -75,5 +75,21 @@
   },
   "language": {
     "switch": "Cambiar de idioma"
+  },
+  "chat": {
+    "empty": "Escribe a Claude. Una línea que empieza por ! ejecuta un comando de PowerShell.",
+    "placeholder": "Escribe a Claude… (! = comando de PowerShell)",
+    "reasonPlaceholder": "Motivo del rechazo (opcional) y luego Intro",
+    "send": "Enviar",
+    "stop": "Parar",
+    "thinking": "Claude está pensando…",
+    "failed": "Error",
+    "stopped": "Interrumpido",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "permissionAsk": "Claude pide autorización: {{tool}}",
+    "allowed": "Autorizado",
+    "denied": "Rechazado",
+    "expired": "Sin respuesta"
   }
 }

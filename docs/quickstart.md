@@ -4,7 +4,7 @@ Ce quickstart monte la chaîne complète et la valide avec le provider `echo`,
 puis avec le vrai provider `claude_code_local`.
 
 - cadrage produit : [claude-code-local-mvp.md](claude-code-local-mvp.md)
-- usage au quotidien : [claude-in-the-terminal.md](claude-in-the-terminal.md)
+- usage au quotidien (le chat) : [claude-in-the-terminal.md](claude-in-the-terminal.md)
 - smoke test Claude réel : [claude-code-local-smoke-test.md](claude-code-local-smoke-test.md)
 
 Le plus simple sous Windows reste `run-fabric-dev.cmd` à la racine, qui fait

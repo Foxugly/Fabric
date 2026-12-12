@@ -8,12 +8,12 @@
   },
   "toolbar": {
     "workingDirectoryPlaceholder": "Working directory (e.g. C:\\Projects\\my-repo)",
-    "open": "Open",
-    "close": "Close",
-    "cancel": "Cancel",
-    "copyOutput": "Copy output",
     "notifications": "Notifications",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "agent": "PC",
+    "permissionMode": "Claude permission mode",
+    "newConversation": "New conversation",
+    "closePowerShell": "Close PowerShell"
   },
   "approval": {
     "allow": "Allow",
@@ -75,5 +75,21 @@
   },
   "language": {
     "switch": "Change language"
+  },
+  "chat": {
+    "empty": "Write to Claude. A line starting with ! runs a PowerShell command.",
+    "placeholder": "Write to Claude… (! = PowerShell command)",
+    "reasonPlaceholder": "Reason for refusing (optional), then Enter",
+    "send": "Send",
+    "stop": "Stop",
+    "thinking": "Claude is thinking…",
+    "failed": "Failed",
+    "stopped": "Stopped",
+    "copy": "Copy",
+    "copied": "Copied",
+    "permissionAsk": "Claude asks permission: {{tool}}",
+    "allowed": "Allowed",
+    "denied": "Denied",
+    "expired": "No answer"
   }
 }

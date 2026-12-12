@@ -1,5 +1,5 @@
 /**
- * Defaults of a Claude Code turn sent from the terminal.
+ * Defaults of a Claude Code turn sent from the chat.
  *
  * The timeout bounds the whole turn on the PC (Claude's work plus any time spent
  * answering a permission request). It travels in the payload, so changing it
@@ -12,7 +12,7 @@ export const CLAUDE_PERMISSION_MODES = new Set(['acceptEdits', 'auto', 'bypassPe
 /**
  * `bypassPermissions`: Claude runs every tool without asking. The PC still has the
  * last word: its `policy.toml` must list the mode in `allowed_permission_modes`,
- * otherwise the turn is refused (see `explainClaudeFailure`). `claude:mode default`
+ * otherwise the turn is refused (see `explainClaudeFailure`). Mode `default`
  * routes every approval through Fabric's permission bridge instead.
  */
 export const DEFAULT_CLAUDE_PERMISSION_MODE = 'bypassPermissions';
@@ -33,6 +33,6 @@ export function explainClaudeFailure(error: string): string {
     error,
     `The agent's policy.toml on the PC does not allow '${mode}'. Either add it to`,
     `[claude_code_local] allowed_permission_modes in %APPDATA%\\fabric-agent\\policy.toml`,
-    'and restart the agent, or switch mode here: claude:mode default (asks before each tool).',
+    "and restart the agent, or pick 'default' in the toolbar's permission mode (asks before each tool).",
   ].join('\n');
 }

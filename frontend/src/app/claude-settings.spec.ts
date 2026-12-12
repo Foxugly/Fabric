@@ -25,7 +25,8 @@ describe('claude settings', () => {
     expect(explained).toContain("does not allow 'bypassPermissions'");
     expect(explained).toContain('allowed_permission_modes');
     expect(explained).toContain('%APPDATA%\\fabric-agent\\policy.toml');
-    expect(explained).toContain('claude:mode default');
+    expect(explained).toContain("pick 'default' in the toolbar");
+    expect(explained).not.toContain('claude:mode');
   });
 
   it('leaves every other error untouched', () => {

@@ -51,7 +51,7 @@ Implémenté et vérifié de bout en bout :
   structurées et **commandes brutes** (shell distant complet — voir la note de
   sécurité ci-dessous) ;
 - provider `echo` comme banc d'essai du transport ;
-- terminal web unique qui route vers Claude ou PowerShell ;
+- chat web (comme WPIA) : les messages vont à Claude, `!commande` à PowerShell ;
 - tests backend et agent, `ruff` et `mypy --strict` verts.
 
 > **Sécurité — à lire avant toute exposition.** Un agent donne l'exécution de
@@ -69,11 +69,11 @@ Implémenté et vérifié de bout en bout :
 >   par défaut, PowerShell brut, `network.recover`, `bypassPermissions`,
 >   `acceptEdits` et la désactivation du pont d'approbation sont refusés, quoi
 >   que demande le serveur ;
->   Le terminal envoie par défaut `bypassPermissions` : l'agent refuse ces
+>   Le chat envoie par défaut `bypassPermissions` : l'agent refuse ces
 >   tours tant que `policy.toml` ne liste pas ce mode dans
 >   `allowed_permission_modes` ;
-> - avec `claude:mode default`, Claude demande une autorisation avant chaque
->   outil et la question remonte dans le terminal (`allow` / `deny [raison]`) —
+> - avec le mode `default`, Claude demande une autorisation avant chaque
+>   outil et la question remonte dans le chat (Autoriser / Refuser) —
 >   voir [docs/permission-bridge.md](docs/permission-bridge.md).
 >
 > Détail complet : [docs/audit-2026-07-29.md](docs/audit-2026-07-29.md).

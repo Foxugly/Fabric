@@ -8,12 +8,12 @@
   },
   "toolbar": {
     "workingDirectoryPlaceholder": "Werkmap (bv. C:\\Projects\\mijn-repo)",
-    "open": "Openen",
-    "close": "Sluiten",
-    "cancel": "Annuleren",
-    "copyOutput": "Uitvoer kopiëren",
     "notifications": "Meldingen",
-    "signOut": "Afmelden"
+    "signOut": "Afmelden",
+    "agent": "PC",
+    "permissionMode": "Toestemmingsmodus van Claude",
+    "newConversation": "Nieuw gesprek",
+    "closePowerShell": "PowerShell sluiten"
   },
   "approval": {
     "allow": "Toestaan",
@@ -75,5 +75,21 @@
   },
   "language": {
     "switch": "Taal wijzigen"
+  },
+  "chat": {
+    "empty": "Schrijf naar Claude. Een regel die met ! begint, voert een PowerShell-opdracht uit.",
+    "placeholder": "Schrijf naar Claude… (! = PowerShell-opdracht)",
+    "reasonPlaceholder": "Reden van weigering (optioneel), dan Enter",
+    "send": "Versturen",
+    "stop": "Stop",
+    "thinking": "Claude denkt na…",
+    "failed": "Mislukt",
+    "stopped": "Onderbroken",
+    "copy": "Kopiëren",
+    "copied": "Gekopieerd",
+    "permissionAsk": "Claude vraagt toestemming: {{tool}}",
+    "allowed": "Toegestaan",
+    "denied": "Geweigerd",
+    "expired": "Geen antwoord"
   }
 }
