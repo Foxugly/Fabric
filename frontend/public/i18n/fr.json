@@ -22,7 +22,8 @@
     "closePowerShell": "Fermer PowerShell",
     "settings": "Réglages",
     "hideSettings": "Masquer",
-    "browse": "Parcourir"
+    "browse": "Parcourir",
+    "history": "Historique"
   },
   "approval": {
     "allow": "Autoriser",
@@ -116,5 +117,13 @@
     "plan": "Lecture seule",
     "auto": "Automatique",
     "manual": "Manuel"
+  },
+  "history": {
+    "title": "Conversations avec Claude",
+    "loading": "Chargement…",
+    "empty": "Aucune conversation pour ce PC.",
+    "delete": "Supprimer",
+    "confirmDelete": "Supprimer « {{title}} » ?",
+    "note": "Gardées 30 jours après le dernier message."
   }
 }

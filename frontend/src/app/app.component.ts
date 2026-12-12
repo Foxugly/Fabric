@@ -13,12 +13,15 @@ import {
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom, Subscription } from 'rxjs';
 
-import { Agent, AuthSession, Command, CommandStatus, FabricEvent } from './models';
+import { Agent, AuthSession, Command, CommandStatus, Conversation, FabricEvent } from './models';
 import { NotificationsPanelComponent } from './notifications-panel.component';
 
 import { AgentService } from './services/agent.service';
 import { AuthService, MfaSetup } from './services/auth.service';
 import { CommandService } from './services/command.service';
+import { ConversationService } from './services/conversation.service';
+import { MessageService } from './services/message.service';
+import { conversationTitle, entriesFromMessages } from './chat/conversations';
 import { EventStreamService } from './services/event-stream.service';
 import { RuntimeErrorService } from './services/runtime-error.service';
 import { routeChatLine } from './chat/chat-input';
@@ -37,11 +40,10 @@ import {
 import { ChatViewComponent } from './chat/chat-view.component';
 import {
   CLAUDE_PERMISSION_MODES,
-  CLAUDE_TIMEOUT_SECONDS,
   DEFAULT_CLAUDE_PERMISSION_MODE,
   explainClaudeFailure,
 } from './claude-settings';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { LanguageSwitcherComponent } from './i18n/language-switcher.component';
 
 /** Sign-in screens: password, then the mandatory second factor. */
@@ -134,7 +136,15 @@ interface PendingPermission {
             </select>
             <button
               type="button"
-              [disabled]="controlsLocked() || entries().length === 0"
+              class="secondary-button"
+              [disabled]="controlsLocked() || selectedAgent() === null"
+              (click)="openHistory()"
+            >
+              {{ 'toolbar.history' | transloco }}
+            </button>
+            <button
+              type="button"
+              [disabled]="controlsLocked() || (entries().length === 0 && conversationId() === null)"
               (click)="newConversation()"
             >
               {{ 'toolbar.newConversation' | transloco }}
@@ -173,6 +183,50 @@ interface PendingPermission {
             (cancel)="cancelActiveCommand()"
           />
         </main>
+
+        <section
+          class="folder-picker"
+          *ngIf="historyPanel() as panel"
+          role="dialog"
+          [attr.aria-label]="'history.title' | transloco"
+        >
+          <header class="folder-picker__head">
+            <strong>{{ 'history.title' | transloco }}</strong>
+          </header>
+          <div class="folder-picker__list">
+            <p class="folder-picker__note" *ngIf="panel.loading">{{ 'history.loading' | transloco }}</p>
+            <p class="folder-picker__error" *ngIf="panel.error">{{ panel.error }}</p>
+            <p class="folder-picker__note" *ngIf="!panel.loading && !panel.error && panel.items.length === 0">
+              {{ 'history.empty' | transloco }}
+            </p>
+            <div class="history-row" *ngFor="let item of panel.items">
+              <button
+                type="button"
+                class="folder-picker__item history-row__open"
+                [class.history-row__open--current]="item.id === conversationId()"
+                [disabled]="panel.loading"
+                (click)="openConversation(item)"
+              >
+                <span class="history-row__title">{{ item.title }}</span>
+                <span class="history-row__date">{{ formatDate(item.updated_at) }}</span>
+              </button>
+              <button
+                type="button"
+                class="history-row__delete"
+                [disabled]="panel.loading"
+                [title]="'history.delete' | transloco"
+                [attr.aria-label]="'history.delete' | transloco"
+                (click)="deleteConversation(item)"
+              >✕</button>
+            </div>
+          </div>
+          <footer class="folder-picker__actions">
+            <span class="history-note">{{ 'history.note' | transloco }}</span>
+            <button type="button" class="secondary-button" (click)="historyPanel.set(null)">
+              {{ 'folders.close' | transloco }}
+            </button>
+          </footer>
+        </section>
 
         <section
           class="folder-picker"
@@ -556,6 +610,55 @@ interface PendingPermission {
       white-space: pre-wrap;
     }
 
+    .history-row {
+      display: flex;
+      align-items: stretch;
+      gap: 4px;
+    }
+
+    .folder-picker .history-row__open {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 8px 10px;
+    }
+
+    .folder-picker .history-row__open--current {
+      background: #172554;
+    }
+
+    .history-row__title {
+      font-size: 14px;
+    }
+
+    .history-row__date {
+      font-size: 12px;
+      color: #8b9bb0;
+    }
+
+    .history-row__delete {
+      height: auto;
+      width: 40px;
+      padding: 0;
+      background: transparent;
+      border: none;
+      color: #8b9bb0;
+    }
+
+    .history-row__delete:hover:not(:disabled) {
+      color: #fca5a5;
+      background: #1f2937;
+    }
+
+    .history-note {
+      flex: 1;
+      align-self: center;
+      font-size: 12px;
+      color: #8b9bb0;
+    }
+
     .folder-picker__actions {
       display: flex;
       justify-content: flex-end;
@@ -757,6 +860,9 @@ export class AppComponent implements OnDestroy {
   private readonly authService = inject(AuthService);
   private readonly agentService = inject(AgentService);
   private readonly commandService = inject(CommandService);
+  private readonly conversationService = inject(ConversationService);
+  private readonly messageService = inject(MessageService);
+  private readonly transloco = inject(TranslocoService);
   private readonly eventStreamService = inject(EventStreamService);
   private readonly runtimeErrorService = inject(RuntimeErrorService);
   private readonly chatView = viewChild(ChatViewComponent);
@@ -794,6 +900,10 @@ export class AppComponent implements OnDestroy {
   readonly codesCopied = signal(false);
   readonly mfaBusy = signal(false);
   readonly claudeSessionId = signal<string | null>(null);
+  /** The server-side conversation the Claude turns go to (the history). */
+  readonly conversationId = signal<string | null>(null);
+  /** The « Historique » panel: this agent's past conversations. */
+  readonly historyPanel = signal<{ items: Conversation[]; loading: boolean; error: string } | null>(null);
   readonly claudePermissionMode = signal(DEFAULT_CLAUDE_PERMISSION_MODE);
   readonly pendingPermission = signal<PendingPermission | null>(null);
   readonly decidingPermission = signal(false);
@@ -852,6 +962,8 @@ export class AppComponent implements OnDestroy {
           this.selectedAgent.set(null);
           this.powerShellSessionId.set(null);
           this.claudeSessionId.set(null);
+          this.conversationId.set(null);
+          this.historyPanel.set(null);
           this.activeCommandId.set(null);
           this.activeEntryId.set(null);
           this.showNotifications.set(false);
@@ -1083,6 +1195,7 @@ export class AppComponent implements OnDestroy {
     this.selectedAgent.set(agent);
     this.powerShellSessionId.set(null);
     this.claudeSessionId.set(null);
+    this.conversationId.set(null);
     this.activeCommandId.set(null);
     this.activeEntryId.set(null);
     this.resetStreamingState();
@@ -1090,14 +1203,99 @@ export class AppComponent implements OnDestroy {
     this.addNotice(`→ ${agent?.name ?? agentId}`);
   }
 
-  /** Forgets the Claude session: the next message starts a new conversation. */
+  /**
+   * Leaves the current conversation (it stays in the history): the next
+   * message starts a new one.
+   */
   newConversation(): void {
     if (this.controlsLocked()) {
       return;
     }
     this.claudeSessionId.set(null);
+    this.conversationId.set(null);
     this.entries.set([]);
     this.chatView()?.focus();
+  }
+
+  async openHistory(): Promise<void> {
+    const agent = this.selectedAgent();
+    if (agent === null) {
+      return;
+    }
+    this.folderPicker.set(null);
+    this.historyPanel.set({ items: [], loading: true, error: '' });
+    try {
+      const all = await firstValueFrom(this.conversationService.listConversations());
+      if (this.historyPanel() !== null) {
+        this.historyPanel.set({ items: all.filter((item) => item.agent === agent.id), loading: false, error: '' });
+      }
+    } catch (error) {
+      if (this.historyPanel() !== null) {
+        this.historyPanel.set({ items: [], loading: false, error: this.extractHttpError(error, 'History unavailable') });
+      }
+    }
+  }
+
+  /** Shows a past conversation; the next message continues it. */
+  async openConversation(conversation: Conversation): Promise<void> {
+    const panel = this.historyPanel();
+    if (panel === null || this.controlsLocked()) {
+      return;
+    }
+    this.historyPanel.set({ ...panel, loading: true, error: '' });
+    try {
+      const messages = await firstValueFrom(this.messageService.listMessages(conversation.id));
+      this.resetStreamingState();
+      this.claudeSessionId.set(null);
+      this.conversationId.set(conversation.id);
+      this.entries.set(capLog(entriesFromMessages(messages)));
+      if (conversation.working_directory) {
+        this.workingDirectory.set(conversation.working_directory);
+      }
+      this.historyPanel.set(null);
+      this.showControls.set(false);
+      // A turn still running on the PC: follow it like after a reload.
+      const last = messages[messages.length - 1];
+      if (last?.role === 'assistant' && (last.status === 'pending' || last.status === 'running') && last.command_id) {
+        this.activeEntryId.set(last.id);
+        this.activeCommandId.set(last.command_id);
+        try {
+          await this.syncActiveCommand(last.command_id);
+        } catch {
+          // Live events still finish the entry.
+        }
+      }
+      this.chatView()?.focus();
+    } catch (error) {
+      if (this.historyPanel() !== null) {
+        this.historyPanel.set({ ...panel, loading: false, error: this.extractHttpError(error, 'Conversation unavailable') });
+      }
+    }
+  }
+
+  async deleteConversation(conversation: Conversation): Promise<void> {
+    const panel = this.historyPanel();
+    if (panel === null || !globalThis.confirm(this.transloco.translate('history.confirmDelete', { title: conversation.title }))) {
+      return;
+    }
+    this.historyPanel.set({ ...panel, loading: true, error: '' });
+    try {
+      await firstValueFrom(this.conversationService.deleteConversation(conversation.id));
+      if (this.conversationId() === conversation.id) {
+        this.conversationId.set(null);
+        this.entries.set([]);
+      }
+      this.historyPanel.set({ items: panel.items.filter((item) => item.id !== conversation.id), loading: false, error: '' });
+    } catch (error) {
+      this.historyPanel.set({ ...panel, loading: false, error: this.extractHttpError(error, 'Not deleted') });
+    }
+  }
+
+  formatDate(value: string): string {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? ''
+      : date.toLocaleString(this.transloco.getActiveLang(), { dateStyle: 'short', timeStyle: 'short' });
   }
 
   openFolderPicker(): void {
@@ -1221,14 +1419,47 @@ export class AppComponent implements OnDestroy {
       { id: newEntryId(), kind: 'user', text: prompt },
       { id: entryId, kind: 'claude', text: '', state: 'running' },
     );
-    await this.startStreamingCommand(
-      CLAUDE_PROVIDER,
-      'claude_code_local.message.send',
-      this.buildClaudePayload(prompt),
-      CLAUDE_TIMEOUT_SECONDS,
-      'Claude command failed',
-      entryId,
+    await this.startStreamingCommand(() => this.postClaudeTurn(prompt), 'Claude command failed', entryId);
+  }
+
+  /**
+   * Sends the turn through the conversation API, so it lands in the history;
+   * the server keeps the Claude session going from one turn to the next.
+   */
+  private async postClaudeTurn(prompt: string): Promise<string> {
+    const agent = this.selectedAgent();
+    if (agent === null) {
+      throw new Error('No agent selected.');
+    }
+    const workingDirectory = this.workingDirectory().trim();
+    const request = {
+      content: prompt,
+      permission_mode: this.claudePermissionMode(),
+      ...(workingDirectory.length > 0 ? { working_directory: workingDirectory } : {}),
+    };
+    let conversationId = this.conversationId();
+    if (conversationId !== null) {
+      try {
+        const sent = await firstValueFrom(this.messageService.createMessage(conversationId, request));
+        return sent.command_id;
+      } catch (error) {
+        // Deleted from another device: start a fresh conversation instead.
+        if (!(error instanceof HttpErrorResponse && error.status === 404)) {
+          throw error;
+        }
+      }
+    }
+    const created = await firstValueFrom(
+      this.conversationService.createConversation({
+        agent_id: agent.id,
+        provider: CLAUDE_PROVIDER,
+        title: conversationTitle(prompt),
+      }),
     );
+    conversationId = created.id;
+    this.conversationId.set(conversationId);
+    const sent = await firstValueFrom(this.messageService.createMessage(conversationId, request));
+    return sent.command_id;
   }
 
   private async runPowerShell(command: string): Promise<void> {
@@ -1254,10 +1485,22 @@ export class AppComponent implements OnDestroy {
     }
 
     await this.startStreamingCommand(
-      POWERSHELL_PROVIDER,
-      'windows_powershell.command.run',
-      { session_id: sessionId, command },
-      60,
+      async () => {
+        const agent = this.selectedAgent();
+        if (agent === null) {
+          throw new Error('No agent selected.');
+        }
+        const created = await firstValueFrom(
+          this.commandService.createCommand({
+            agent_id: agent.id,
+            provider: POWERSHELL_PROVIDER,
+            action: 'windows_powershell.command.run',
+            payload: { session_id: sessionId, command },
+            timeout_seconds: 60,
+          }),
+        );
+        return created.id;
+      },
       'PowerShell command failed',
       entryId,
     );
@@ -1408,23 +1651,9 @@ export class AppComponent implements OnDestroy {
     );
   }
 
-  private buildClaudePayload(prompt: string): Record<string, unknown> {
-    const workingDirectory = this.workingDirectory().trim();
-    const sessionId = this.claudeSessionId();
-    return {
-      text: prompt,
-      permission_mode: this.claudePermissionMode(),
-      timeout_seconds: CLAUDE_TIMEOUT_SECONDS,
-      ...(workingDirectory.length > 0 ? { working_directory: workingDirectory } : {}),
-      ...(sessionId !== null ? { session_id: sessionId } : {}),
-    };
-  }
-
+  /** Runs `create` (which returns the new command's id) and streams the command into `entryId`. */
   private async startStreamingCommand(
-    provider: string,
-    action: string,
-    payload: Record<string, unknown>,
-    timeoutSeconds: number,
+    create: () => Promise<string>,
     failureLabel: string,
     entryId: string,
   ): Promise<void> {
@@ -1445,16 +1674,7 @@ export class AppComponent implements OnDestroy {
 
     let commandId: string;
     try {
-      const created = await firstValueFrom(
-        this.commandService.createCommand({
-          agent_id: agent.id,
-          provider,
-          action,
-          payload,
-          timeout_seconds: timeoutSeconds,
-        }),
-      );
-      commandId = created.id;
+      commandId = await create();
     } catch (error) {
       this.entries.update((log) =>
         updateEntry(log, entryId, { state: 'failed', error: this.extractHttpError(error, failureLabel) }),
@@ -1817,6 +2037,9 @@ export class AppComponent implements OnDestroy {
       if (typeof parsed['claudeSessionId'] === 'string') {
         this.claudeSessionId.set(parsed['claudeSessionId']);
       }
+      if (typeof parsed['conversationId'] === 'string') {
+        this.conversationId.set(parsed['conversationId']);
+      }
       const storedMode = parsed[CLAUDE_PERMISSION_MODE_STATE_KEY];
       if (typeof storedMode === 'string' && CLAUDE_PERMISSION_MODES.has(storedMode)) {
         this.claudePermissionMode.set(storedMode);
@@ -1841,6 +2064,7 @@ export class AppComponent implements OnDestroy {
           activeEntryId: this.activeEntryId(),
           workingDirectory: this.workingDirectory(),
           claudeSessionId: this.claudeSessionId(),
+          conversationId: this.conversationId(),
           [CLAUDE_PERMISSION_MODE_STATE_KEY]: this.claudePermissionMode(),
         }),
       );

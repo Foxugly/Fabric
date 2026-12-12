@@ -21,6 +21,7 @@ class ConversationSerializer(serializers.ModelSerializer[Conversation]):
             "external_id",
             "title",
             "url",
+            "working_directory",
             "agent",
             "created_at",
             "updated_at",
@@ -28,8 +29,11 @@ class ConversationSerializer(serializers.ModelSerializer[Conversation]):
         ]
         read_only_fields = [
             "id",
+            "provider",
             "external_id",
             "url",
+            "working_directory",
+            "agent",
             "created_at",
             "updated_at",
             "last_accessed_at",
@@ -77,5 +81,27 @@ class MessageSerializer(serializers.ModelSerializer[Message]):
         ]
 
 
+class ConversationUpdateSerializer(serializers.Serializer[dict[str, Any]]):
+    title = serializers.CharField(max_length=255, allow_blank=False)
+
+
+#: Same set as the frontend's `CLAUDE_PERMISSION_MODES`; the PC's policy.toml
+#: still has the last word on which of them it accepts.
+CLAUDE_PERMISSION_MODES = (
+    "acceptEdits",
+    "auto",
+    "bypassPermissions",
+    "default",
+    "manual",
+    "plan",
+)
+
+
 class MessageCreateSerializer(serializers.Serializer[dict[str, Any]]):
     content = serializers.CharField(allow_blank=False)
+    permission_mode = serializers.ChoiceField(
+        choices=CLAUDE_PERMISSION_MODES, required=False
+    )
+    working_directory = serializers.CharField(
+        max_length=1024, required=False, allow_blank=True, trim_whitespace=True
+    )

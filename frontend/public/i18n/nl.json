@@ -22,7 +22,8 @@
     "closePowerShell": "PowerShell sluiten",
     "settings": "Instellingen",
     "hideSettings": "Verbergen",
-    "browse": "Bladeren"
+    "browse": "Bladeren",
+    "history": "Geschiedenis"
   },
   "approval": {
     "allow": "Toestaan",
@@ -116,5 +117,13 @@
     "plan": "Alleen lezen",
     "auto": "Automatisch",
     "manual": "Handmatig"
+  },
+  "history": {
+    "title": "Gesprekken met Claude",
+    "loading": "Laden…",
+    "empty": "Geen gesprekken voor deze pc.",
+    "delete": "Verwijderen",
+    "confirmDelete": "“{{title}}” verwijderen?",
+    "note": "Bewaard tot 30 dagen na het laatste bericht."
   }
 }

@@ -41,6 +41,14 @@ export class ConversationService {
     );
   }
 
+  renameConversation(id: string, title: string): Observable<Conversation> {
+    return this.http.patch<Conversation>(this.apiBase.buildUrl(`/conversations/${id}/`), { title });
+  }
+
+  deleteConversation(id: string): Observable<void> {
+    return this.http.delete<void>(this.apiBase.buildUrl(`/conversations/${id}/`));
+  }
+
   refresh(): void {
     this.refreshSubject.next();
   }

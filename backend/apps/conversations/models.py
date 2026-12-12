@@ -31,6 +31,8 @@ class Conversation(models.Model):
     external_id = models.CharField(max_length=255, blank=True)
     title = models.CharField(max_length=255, blank=True, default="New conversation")
     url = models.URLField(blank=True)
+    #: The PC folder of the last turn, so reopening the conversation restores it.
+    working_directory = models.CharField(max_length=1024, blank=True)
     agent = models.ForeignKey(
         "agents.Agent",
         on_delete=models.CASCADE,

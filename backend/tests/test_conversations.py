@@ -56,8 +56,9 @@ def test_conversation_create_and_list(
 
 @pytest.mark.asyncio
 @pytest.mark.django_db(transaction=True)
-async def test_message_create_dispatches_command_and_updates_assistant_message(
-) -> None:
+async def test_message_create_dispatches_command_and_updates_assistant_message() -> (
+    None
+):
     agent = await Agent.objects.acreate(name="agent")
     agent_token = await sync_to_async(agent.issue_development_token)()
     user_model = get_user_model()
@@ -221,3 +222,156 @@ def test_echo_turn_carries_no_permission_mode(
 
     assert "permission_mode" not in command.payload
     assert command.timeout_seconds == 1200
+
+
+def _conversation(client: APIClient, agent: Agent, **extra: Any) -> dict[str, Any]:
+    response = client.post(
+        "/api/v1/conversations/",
+        {"agent_id": str(agent.id), "title": "Chat", **extra},
+        format="json",
+    )
+    assert response.status_code == 201, response.content
+    return cast(dict[str, Any], response.json())
+
+
+@pytest.mark.django_db
+def test_claude_turn_carries_the_chosen_mode_and_folder(
+    authenticated_api_client: APIClient, api_user: Any
+) -> None:
+    agent = Agent.objects.create(name="agent", owner=api_user)
+    conversation = _conversation(authenticated_api_client, agent)
+
+    response = authenticated_api_client.post(
+        f"/api/v1/conversations/{conversation['id']}/messages/",
+        {
+            "content": "Bonjour",
+            "permission_mode": "default",
+            "working_directory": "C:/Projects/demo",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201
+    command = Command.objects.get(id=response.json()["command_id"])
+    assert command.payload["permission_mode"] == "default"
+    assert command.payload["working_directory"] == "C:/Projects/demo"
+    listed = authenticated_api_client.get(
+        f"/api/v1/conversations/{conversation['id']}/"
+    )
+    assert listed.json()["working_directory"] == "C:/Projects/demo"
+
+
+@pytest.mark.django_db
+def test_claude_turn_rejects_an_unknown_mode(
+    authenticated_api_client: APIClient, api_user: Any
+) -> None:
+    agent = Agent.objects.create(name="agent", owner=api_user)
+    conversation = _conversation(authenticated_api_client, agent)
+
+    response = authenticated_api_client.post(
+        f"/api/v1/conversations/{conversation['id']}/messages/",
+        {"content": "Bonjour", "permission_mode": "yolo"},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert not Command.objects.exists()
+
+
+@pytest.mark.django_db
+def test_message_to_someone_elses_conversation_is_not_found(
+    authenticated_api_client: APIClient, api_user: Any
+) -> None:
+    other = get_user_model().objects.create_user(
+        username="other", password="x-password-1"
+    )
+    agent = Agent.objects.create(name="agent", owner=other)
+    client = APIClient()
+    client.force_authenticate(other)
+    conversation = _conversation(client, agent)
+
+    response = authenticated_api_client.post(
+        f"/api/v1/conversations/{conversation['id']}/messages/",
+        {"content": "Bonjour"},
+        format="json",
+    )
+
+    assert response.status_code == 404
+    assert not Command.objects.exists()
+
+
+@pytest.mark.django_db
+def test_conversation_can_be_renamed_and_deleted_by_its_owner(
+    authenticated_api_client: APIClient, api_user: Any
+) -> None:
+    agent = Agent.objects.create(name="agent", owner=api_user)
+    conversation = _conversation(authenticated_api_client, agent)
+    url = f"/api/v1/conversations/{conversation['id']}/"
+
+    renamed = authenticated_api_client.patch(
+        url, {"title": "Nouveau titre"}, format="json"
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["title"] == "Nouveau titre"
+
+    assert authenticated_api_client.delete(url).status_code == 204
+    assert authenticated_api_client.get(url).status_code == 404
+
+
+@pytest.mark.django_db
+def test_conversation_with_a_turn_in_flight_cannot_be_deleted(
+    authenticated_api_client: APIClient, api_user: Any
+) -> None:
+    agent = Agent.objects.create(name="agent", owner=api_user)
+    conversation = _conversation(authenticated_api_client, agent)
+    authenticated_api_client.post(
+        f"/api/v1/conversations/{conversation['id']}/messages/",
+        {"content": "Bonjour"},
+        format="json",
+    )
+
+    response = authenticated_api_client.delete(
+        f"/api/v1/conversations/{conversation['id']}/"
+    )
+
+    assert response.status_code == 409
+
+
+@pytest.mark.django_db
+def test_someone_elses_conversation_cannot_be_deleted(
+    authenticated_api_client: APIClient, api_user: Any
+) -> None:
+    other = get_user_model().objects.create_user(
+        username="other", password="x-password-1"
+    )
+    agent = Agent.objects.create(name="agent", owner=other)
+    client = APIClient()
+    client.force_authenticate(other)
+    conversation = _conversation(client, agent)
+
+    response = authenticated_api_client.delete(
+        f"/api/v1/conversations/{conversation['id']}/"
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_message_is_refused_once_the_agent_is_no_longer_yours(
+    authenticated_api_client: APIClient, api_user: Any
+) -> None:
+    agent = Agent.objects.create(name="agent", owner=api_user)
+    conversation = _conversation(authenticated_api_client, agent)
+    other = get_user_model().objects.create_user(
+        username="new-owner", password="x-password-1"
+    )
+    Agent.objects.filter(id=agent.id).update(owner=other)
+
+    response = authenticated_api_client.post(
+        f"/api/v1/conversations/{conversation['id']}/messages/",
+        {"content": "Bonjour"},
+        format="json",
+    )
+
+    assert response.status_code == 404
+    assert not Command.objects.exists()
