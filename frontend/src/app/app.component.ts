@@ -22,6 +22,7 @@ import { CommandService } from './services/command.service';
 import { EventStreamService } from './services/event-stream.service';
 import { RuntimeErrorService } from './services/runtime-error.service';
 import { routeChatLine } from './chat/chat-input';
+import { Folder, childDirectories, parentPath } from './chat/folders';
 import {
   CHAT_LOG_STORAGE_KEY,
   ChatEntry,
@@ -81,7 +82,7 @@ interface PendingPermission {
             <h1>{{ 'app.title' | transloco }}</h1>
             <div class="status-row">
               <span class="status-dot" [ngClass]="selectedAgentStatus()"></span>
-              <span class="status-text">{{ selectedAgentStatus() }}</span>
+              <span class="status-text">{{ 'status.' + selectedAgentStatus() | transloco }}</span>
               <span class="separator" *ngIf="powerShellSessionId()">·</span>
               <span class="status-text" *ngIf="powerShellSessionId()">{{ 'status.sessionOpen' | transloco }}</span>
               <span class="separator" *ngIf="activeCommandId()">·</span>
@@ -114,6 +115,14 @@ interface PendingPermission {
               [attr.aria-label]="'toolbar.workingDirectoryPlaceholder' | transloco"
               [disabled]="controlsLocked()"
             />
+            <button
+              type="button"
+              class="secondary-button"
+              [disabled]="controlsLocked() || selectedAgent() === null || selectedAgentStatus() === 'offline'"
+              (click)="openFolderPicker()"
+            >
+              {{ 'toolbar.browse' | transloco }}
+            </button>
             <select
               [ngModel]="claudePermissionMode()"
               (ngModelChange)="claudePermissionMode.set($event)"
@@ -121,7 +130,7 @@ interface PendingPermission {
               [title]="'toolbar.permissionMode' | transloco"
               [attr.aria-label]="'toolbar.permissionMode' | transloco"
             >
-              <option *ngFor="let mode of permissionModes" [ngValue]="mode">{{ mode }}</option>
+              <option *ngFor="let mode of permissionModes" [ngValue]="mode" [title]="mode">{{ 'mode.' + mode | transloco }}</option>
             </select>
             <button
               type="button"
@@ -164,6 +173,47 @@ interface PendingPermission {
             (cancel)="cancelActiveCommand()"
           />
         </main>
+
+        <section
+          class="folder-picker"
+          *ngIf="folderPicker() as picker"
+          role="dialog"
+          [attr.aria-label]="'folders.title' | transloco"
+        >
+          <header class="folder-picker__head">
+            <strong>{{ 'folders.title' | transloco }}</strong>
+            <code class="folder-picker__path">{{ picker.path || '…' }}</code>
+          </header>
+          <div class="folder-picker__list">
+            <button
+              type="button"
+              class="folder-picker__item"
+              [disabled]="picker.loading || !picker.path"
+              (click)="browseFolder(parentOf(picker.path))"
+            >⬆ {{ 'folders.up' | transloco }}</button>
+            <p class="folder-picker__note" *ngIf="picker.loading">{{ 'folders.loading' | transloco }}</p>
+            <p class="folder-picker__error" *ngIf="picker.error">{{ picker.error }}</p>
+            <p class="folder-picker__note" *ngIf="!picker.loading && !picker.error && picker.folders.length === 0">
+              {{ 'folders.empty' | transloco }}
+            </p>
+            <ng-container *ngIf="!picker.loading">
+              <button
+                type="button"
+                class="folder-picker__item"
+                *ngFor="let folder of picker.folders"
+                (click)="browseFolder(folder.path)"
+              >📁 {{ folder.name }}</button>
+            </ng-container>
+          </div>
+          <footer class="folder-picker__actions">
+            <button type="button" class="secondary-button" (click)="folderPicker.set(null)">
+              {{ 'folders.close' | transloco }}
+            </button>
+            <button type="button" [disabled]="picker.loading || !picker.path" (click)="chooseFolder(picker.path)">
+              {{ 'folders.choose' | transloco }}
+            </button>
+          </footer>
+        </section>
 
         <fabric-notifications-panel
           *ngIf="showNotifications()"
@@ -314,7 +364,7 @@ interface PendingPermission {
     }
 
     .topbar {
-      height: 76px;
+      min-height: 76px;
       padding: 14px 18px;
       border-bottom: 1px solid #1f2a37;
       display: flex;
@@ -353,6 +403,7 @@ interface PendingPermission {
     .status-row {
       color: #94a3b8;
       font-size: 13px;
+      white-space: nowrap;
     }
 
     .status-dot {
@@ -400,7 +451,7 @@ interface PendingPermission {
     }
 
     input {
-      width: min(420px, 48vw);
+      width: min(300px, 24vw);
     }
 
     button {
@@ -436,6 +487,81 @@ interface PendingPermission {
     .chat-shell {
       flex: 1;
       min-height: 0;
+    }
+
+    .folder-picker {
+      position: fixed;
+      z-index: 900;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: min(calc(100vw - 24px), 460px);
+      max-height: min(70dvh, 560px);
+      display: flex;
+      flex-direction: column;
+      background: #0f1419;
+      border: 1px solid #25384a;
+      border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    .folder-picker__head {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 12px 14px;
+      border-bottom: 1px solid #1f2a37;
+    }
+
+    .folder-picker__path {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12.5px;
+      color: #93c5fd;
+      overflow-wrap: anywhere;
+    }
+
+    .folder-picker__list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .folder-picker .folder-picker__item {
+      height: auto;
+      min-height: 40px;
+      text-align: left;
+      background: transparent;
+      border: none;
+      border-radius: 6px;
+      color: #e5edf5;
+      overflow-wrap: anywhere;
+    }
+
+    .folder-picker .folder-picker__item:hover:not(:disabled) {
+      background: #1f2937;
+    }
+
+    .folder-picker__note,
+    .folder-picker__error {
+      margin: 8px 10px;
+      font-size: 13px;
+      color: #8b9bb0;
+    }
+
+    .folder-picker__error {
+      color: #fca5a5;
+      white-space: pre-wrap;
+    }
+
+    .folder-picker__actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      padding: 10px 14px;
+      border-top: 1px solid #1f2a37;
     }
 
     .runtime-error {
@@ -636,7 +762,10 @@ export class AppComponent implements OnDestroy {
   private readonly chatView = viewChild(ChatViewComponent);
   private readonly subscriptions = new Subscription();
 
-  readonly permissionModes = [...CLAUDE_PERMISSION_MODES];
+  /** Most used first; labels come from `mode.<name>` in the catalogues. */
+  readonly permissionModes = ['bypassPermissions', 'default', 'acceptEdits', 'plan', 'auto', 'manual'].filter((mode) =>
+    CLAUDE_PERMISSION_MODES.has(mode),
+  );
 
   readonly session = signal<AuthSession | null>(this.authService.currentSession);
   readonly runtimeError = signal<string | null>(null);
@@ -671,6 +800,8 @@ export class AppComponent implements OnDestroy {
   readonly showNotifications = signal(false);
   /** Phones: the toolbar settings fold behind one button so the chat keeps the screen. */
   readonly showControls = signal(false);
+  /** The « Parcourir » panel: folders of the PC, listed through the agent. */
+  readonly folderPicker = signal<{ path: string; folders: Folder[]; loading: boolean; error: string } | null>(null);
   readonly entries = signal<ChatEntry[]>(this.loadChatLog());
   /** Sent messages, oldest first, for ↑ / ↓ in the chat input. */
   readonly history = signal<string[]>(this.loadCommandHistory());
@@ -967,6 +1098,83 @@ export class AppComponent implements OnDestroy {
     this.claudeSessionId.set(null);
     this.entries.set([]);
     this.chatView()?.focus();
+  }
+
+  openFolderPicker(): void {
+    void this.browseFolder(this.workingDirectory().trim());
+  }
+
+  parentOf(path: string): string {
+    return parentPath(path);
+  }
+
+  chooseFolder(path: string): void {
+    this.workingDirectory.set(path);
+    this.folderPicker.set(null);
+    this.showControls.set(false);
+  }
+
+  /**
+   * Lists the sub-folders of `path` on the PC (the session's folder when empty)
+   * with the structured `get_child_items` operation: no raw PowerShell needed.
+   */
+  async browseFolder(path: string): Promise<void> {
+    const agent = this.selectedAgent();
+    if (agent === null || this.pendingAction() || this.activeCommandId() !== null) {
+      return;
+    }
+    this.folderPicker.set({ path, folders: [], loading: true, error: '' });
+
+    if (this.powerShellSessionId() === null) {
+      await this.runSessionCommand(agent, 'windows_powershell.session.create', {});
+    }
+    const sessionId = this.powerShellSessionId();
+    if (sessionId === null) {
+      const error = this.terminalError() || 'PowerShell session unavailable';
+      this.terminalError.set('');
+      this.folderPicker.set({ path, folders: [], loading: false, error });
+      return;
+    }
+
+    // An empty field lists the session's folder (set when the session opened).
+    const target = path || this.workingDirectory().trim();
+    this.pendingAction.set(true);
+    try {
+      const created = await firstValueFrom(
+        this.commandService.createCommand({
+          agent_id: agent.id,
+          provider: POWERSHELL_PROVIDER,
+          action: 'windows_powershell.command.run',
+          payload: {
+            session_id: sessionId,
+            operation: 'get_child_items',
+            ...(target ? { path: target } : {}),
+            max_items: 100,
+          },
+          timeout_seconds: 30,
+        }),
+      );
+      const completed = await this.waitForCommand(created.id);
+      if (this.folderPicker() === null) {
+        return; // Closed meanwhile.
+      }
+      if (completed.status !== 'succeeded') {
+        throw new Error(completed.error || 'Listing failed');
+      }
+      const folders = childDirectories(completed.result);
+      this.folderPicker.set({
+        path: target || (folders.length > 0 ? parentPath(folders[0].path) : ''),
+        folders,
+        loading: false,
+        error: '',
+      });
+    } catch (error) {
+      if (this.folderPicker() !== null) {
+        this.folderPicker.set({ path, folders: [], loading: false, error: this.extractHttpError(error, 'Listing failed') });
+      }
+    } finally {
+      this.pendingAction.set(false);
+    }
   }
 
   closeSession(): void {
