@@ -212,6 +212,7 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
         self._window_count = 0
         #: Output characters stored so far per command (progress deltas).
         self._output_used: dict[str, int] = {}
+        self._activity_stored: dict[str, int] = {}
 
     async def connect(self) -> None:
         agent = await sync_to_async(authenticate_agent)(self.scope)
@@ -532,6 +533,13 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
         envelope = {k: v for k, v in payload.items() if k in envelope_keys}
         is_activity = payload.get("event") == ACTIVITY_EVENT
         if is_activity:
+            # Bounded in number (one row and one browser fan-out each): a
+            # misbehaving agent cannot flood the table at the socket's rate.
+            key = str(command.id)
+            stored_count = self._activity_stored.get(key, 0)
+            if stored_count >= int(settings.FABRIC_COMMAND_ACTIVITY_MAX_EVENTS):
+                return
+            self._activity_stored[key] = stored_count + 1
             # Only the fields the chat shows, each short: no tool input.
             stored = {
                 **envelope,
@@ -625,6 +633,7 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
             payload.get("result") or {}, output_max_chars()
         )
         self._output_used.pop(str(command.id), None)
+        self._activity_stored.pop(str(command.id), None)
         command.finished_at = timezone.now()
         command.save(update_fields=["status", "result", "finished_at", "updated_at"])
         Agent.objects.filter(id=command.agent_id).exclude(
@@ -650,6 +659,7 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
             str(payload.get("error") or "Unknown error"), ERROR_MAX_CHARS
         )
         self._output_used.pop(str(command.id), None)
+        self._activity_stored.pop(str(command.id), None)
         command.finished_at = timezone.now()
         command.save(update_fields=["status", "error", "finished_at", "updated_at"])
         Agent.objects.filter(id=command.agent_id).exclude(

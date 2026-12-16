@@ -352,6 +352,13 @@ FABRIC_COMMAND_OUTPUT_MAX_CHARS = int(
     _env("FABRIC_COMMAND_OUTPUT_MAX_CHARS", "200000")
 )
 
+#: `activity` progress events (Claude started a tool or a thinking block) a
+#: command may store and relay; later ones are dropped. They are not answer
+#: text, so they have their own budget instead of the output one.
+FABRIC_COMMAND_ACTIVITY_MAX_EVENTS = int(
+    _env("FABRIC_COMMAND_ACTIVITY_MAX_EVENTS", "500")
+)
+
 #: Days of command output, events, approvals and messages kept before the daily
 #: purge (`manage.py purge_fabric_history`, systemd fabric-purge.timer).
 FABRIC_RETENTION_DAYS = max(int(_env("FABRIC_RETENTION_DAYS", "30")), 1)

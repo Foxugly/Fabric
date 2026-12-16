@@ -16,7 +16,7 @@ from asgiref.sync import sync_to_async
 from channels.testing.websocket import WebsocketCommunicator
 from django.contrib.auth import get_user_model
 from shared.protocol import build_message
-from ws_helpers import agent_headers
+from ws_helpers import BROWSER_HEADERS, agent_headers, events_path
 
 from apps.agents.models import Agent
 from apps.commands.models import (
@@ -278,13 +278,18 @@ def test_cap_strings_spends_one_budget_across_the_structure() -> None:
     assert json.dumps(cap_strings("x", 0)[0]) == json.dumps(TRUNCATION_MARKER)
 
 
-async def _wait_for_events(command: Command, count: int) -> list[CommandEvent]:
+async def _wait_for_events(
+    command: Command, count: int, timeout: float = 60.0
+) -> list[CommandEvent]:
+    """Poll until `count` events are stored: hundreds of frames take a while."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
     events: list[CommandEvent] = []
-    for _ in range(200):
+    while loop.time() < deadline:
         events = await _events(command)
         if len(events) >= count:
             break
-        await asyncio.sleep(0.02)
+        await asyncio.sleep(0.05)
     return events
 
 
@@ -392,4 +397,56 @@ async def test_a_malformed_activity_gets_a_protocol_error() -> None:
         _progress(command, sequence=1, event="activity", name={"x": 1})
     )
     assert "name" in await _expect_protocol_error(communicator)
+    await communicator.disconnect()
+
+
+async def _browser_socket(agent: Agent) -> WebsocketCommunicator:
+    assert agent.owner_id is not None
+    owner = await get_user_model().objects.aget(id=agent.owner_id)
+    socket = WebsocketCommunicator(
+        application, await events_path(owner), headers=BROWSER_HEADERS
+    )
+    connected, _ = await socket.connect()
+    assert connected is True
+    return socket
+
+
+async def _relayed_sequences(socket: WebsocketCommunicator) -> list[int]:
+    """Sequences of every `command.event` the browser received so far."""
+    sequences: list[int] = []
+    while not await socket.receive_nothing(timeout=0.3):
+        message = await socket.receive_json_from()
+        if message.get("type") == "command.event":
+            sequences.append(int(message["payload"]["event"]["sequence"]))
+    return sequences
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db(transaction=True)
+async def test_activity_events_past_the_cap_are_neither_stored_nor_relayed(
+    settings: Any,
+) -> None:
+    settings.FABRIC_COMMAND_ACTIVITY_MAX_EVENTS = 3
+    agent, command, communicator = await _setup("activity-flood")
+    events_socket = await _browser_socket(agent)
+
+    for sequence in range(1, 7):
+        await communicator.send_json_to(
+            _progress(command, sequence=sequence, event="activity", name="Bash")
+        )
+    await communicator.send_json_to(_progress(command, sequence=7, delta="still"))
+    await _wait_for_events(command, 4)
+    await asyncio.sleep(0.2)
+    events = await _events(command)
+
+    assert [event.event_type for event in events] == [
+        "activity",
+        "activity",
+        "activity",
+        "message.delta",
+    ]
+    assert events[-1].payload["delta"] == "still"
+    relayed = await _relayed_sequences(events_socket)
+    assert relayed == [1, 2, 3, 7]
+    await events_socket.disconnect()
     await communicator.disconnect()
