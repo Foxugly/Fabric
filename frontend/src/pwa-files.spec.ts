@@ -110,3 +110,33 @@ describe('notched screens (viewport-fit=cover)', () => {
     expect(read('src/app/chat/chat-view.component.ts')).toContain('env(safe-area-inset-bottom)');
   });
 });
+
+describe('nginx serves the manifest (deploy/nginx/fabric.foxugly.com.conf)', () => {
+  const vhost = (): string => read('../deploy/nginx/fabric.foxugly.com.conf');
+  const block = (): string => {
+    const match = /location = \/manifest\.webmanifest \{([\s\S]*?)\n {4}\}/.exec(vhost());
+    expect(match, 'location = /manifest.webmanifest').not.toBeNull();
+    return match![1];
+  };
+
+  it('as application/manifest+json, revalidated, 404 when missing', () => {
+    const b = block();
+    expect(b).toMatch(/types \{ \}\s*default_type application\/manifest\+json;/);
+    expect(b).toContain('add_header Cache-Control "no-cache" always;');
+    expect(b).toContain('try_files $uri =404;');
+  });
+
+  it('repeats the security headers (add_header in a location drops the server ones)', () => {
+    const b = block();
+    for (const header of [
+      'Strict-Transport-Security',
+      'X-Content-Type-Options',
+      'X-Frame-Options',
+      'Referrer-Policy',
+      'Cross-Origin-Opener-Policy',
+      'Content-Security-Policy',
+    ]) {
+      expect(b, header).toContain(`add_header ${header} `);
+    }
+  });
+});
