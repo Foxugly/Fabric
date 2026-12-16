@@ -511,6 +511,11 @@ interface PendingPermission {
       min-height: 100vh;
       background: var(--bg-deep);
       color: var(--text-soft);
+      /* Installed app on a notched phone (viewport-fit=cover in index.html): keep
+         clear of the notch in landscape. 0 everywhere else. The home bar is the
+         message box's (chat-view) or the sign-in screen's (.login-shell). */
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
     }
 
     .topbar {
@@ -906,6 +911,7 @@ interface PendingPermission {
       min-height: 100vh;
       display: grid;
       place-items: center;
+      padding: 64px 12px calc(12px + env(safe-area-inset-bottom));
       background: var(--bg-deep);
     }
 
@@ -1066,6 +1072,47 @@ interface PendingPermission {
 
       input {
         width: 100%;
+      }
+
+      /* Touch targets of at least 44 px: Fabric is often answered from a phone. */
+      select,
+      input,
+      button {
+        height: 44px;
+      }
+
+      .theme-toggle {
+        width: 44px;
+      }
+
+      .status-row .status-button {
+        min-height: 44px;
+      }
+
+      .folder-picker .folder-picker__item {
+        min-height: 44px;
+      }
+
+      .history-row__delete {
+        width: 44px;
+      }
+
+      .agent-help__command button {
+        height: 44px;
+      }
+
+      .login-panel .link-button {
+        min-height: 44px;
+      }
+
+      .password-field input {
+        padding-right: 50px;
+      }
+
+      .login-panel .password-toggle {
+        width: 44px;
+        height: 44px;
+        right: 0;
       }
     }
   `],
