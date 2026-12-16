@@ -8,6 +8,8 @@ import {
   interruptStale,
   loadLog,
   openPermission,
+  readActivity,
+  setActivity,
   updateEntry,
 } from './chat-log';
 import { routeChatLine } from './chat-input';
@@ -152,5 +154,28 @@ describe('routeChatLine', () => {
   it('treats blank input and a lone ! as nothing', () => {
     expect(routeChatLine('   ')).toEqual({ kind: 'empty' });
     expect(routeChatLine('!  ')).toEqual({ kind: 'empty' });
+  });
+});
+
+describe('Claude activity', () => {
+  it('reads a tool or thinking activity event, and nothing else', () => {
+    expect(readActivity({ event: 'activity', kind: 'tool', name: 'Bash' })).toEqual({ kind: 'tool', name: 'Bash' });
+    expect(readActivity({ event: 'activity', kind: 'thinking' })).toEqual({ kind: 'thinking', name: '' });
+    expect(readActivity({ event: 'activity', kind: 'other' })).toBeNull();
+    expect(readActivity({ event: 'message.delta', delta: 'x' })).toBeNull();
+    expect(readActivity({ event: 'activity', kind: 'tool', name: 'x'.repeat(200) })?.name.length).toBe(64);
+  });
+
+  it('sets then clears the activity of a Claude bubble only', () => {
+    const log: ChatEntry[] = [claude('a', ''), { id: 'u', kind: 'user', text: 'q' }];
+    const busy = setActivity(log, 'a', { kind: 'tool', name: 'Bash' });
+    expect(busy[0]).toEqual({ id: 'a', kind: 'claude', text: '', state: 'running', activity: { kind: 'tool', name: 'Bash' } });
+    expect(setActivity(busy, 'u', { kind: 'thinking', name: '' })[1]).toEqual(log[1]);
+    expect(setActivity(busy, 'a', null)[0]).toEqual(claude('a', ''));
+  });
+
+  it('keeps a stored activity when the log is reloaded', () => {
+    const log: ChatEntry[] = [{ id: 'a', kind: 'claude', text: '', state: 'running', activity: { kind: 'tool', name: 'Read' } }];
+    expect(loadLog(JSON.stringify(log))).toEqual(log);
   });
 });

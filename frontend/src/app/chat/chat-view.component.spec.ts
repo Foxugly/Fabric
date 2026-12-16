@@ -188,3 +188,45 @@ describe('ChatViewComponent', () => {
     expect(cancels).toBe(1);
   });
 });
+
+describe('ChatViewComponent activity line', () => {
+  let fixture: ComponentFixture<ChatViewComponent>;
+
+  function render(entry: ChatEntry): HTMLElement {
+    fixture.componentRef.setInput('entries', [entry]);
+    fixture.componentRef.setInput('busy', true);
+    fixture.componentRef.setInput('history', []);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [
+        ChatViewComponent,
+        TranslocoTestingModule.forRoot({ langs: { fr: {} }, translocoConfig: { availableLangs: ['fr'], defaultLang: 'fr' } }),
+      ],
+    });
+    fixture = TestBed.createComponent(ChatViewComponent);
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('says which tool Claude is running, instead of the generic line', () => {
+    const el = render({ id: 'c', kind: 'claude', text: 'Je regarde.', state: 'running', activity: { kind: 'tool', name: 'Bash' } });
+    const line = el.querySelector('.msg__activity');
+    expect(line?.textContent).toContain('chat.activity.tool');
+    expect(line?.getAttribute('role')).toBe('status');
+    expect(el.querySelector('.msg__thinking')).toBeNull();
+  });
+
+  it('shows thinking as the usual thinking line', () => {
+    const el = render({ id: 'c', kind: 'claude', text: 'x', state: 'running', activity: { kind: 'thinking', name: '' } });
+    expect(el.querySelector('.msg__activity')?.textContent).toContain('chat.thinking');
+  });
+
+  it('shows no activity once the turn is over', () => {
+    const el = render({ id: 'c', kind: 'claude', text: 'fini', state: 'done', activity: { kind: 'tool', name: 'Bash' } });
+    expect(el.querySelector('.msg__activity')).toBeNull();
+  });
+});

@@ -35,6 +35,8 @@ import {
   loadLog,
   newEntryId,
   openPermission,
+  readActivity,
+  setActivity,
   updateEntry,
 } from './chat/chat-log';
 import { ChatViewComponent } from './chat/chat-view.component';
@@ -1296,6 +1298,31 @@ export class AppComponent implements OnDestroy {
         this.handleRealtimeEvent(event);
       }),
     );
+
+    // Whatever happened while the socket was down (phone asleep) was not
+    // pushed to us: fetch it.
+    this.subscriptions.add(
+      this.eventStreamService.reconnected$.subscribe(() => {
+        void this.resyncAfterReconnect();
+      }),
+    );
+  }
+
+  /**
+   * Reloads what a reconnection may have missed: the agents' state and the
+   * running turn (its events, approvals and final status), like after a reload.
+   */
+  private async resyncAfterReconnect(): Promise<void> {
+    this.agentService.refresh();
+    const commandId = this.activeCommandId();
+    if (commandId === null || this.syncBuffer !== null) {
+      return;
+    }
+    try {
+      await this.syncActiveCommand(commandId);
+    } catch {
+      // Live events, or the next reconnection, still finish the entry.
+    }
   }
 
   ngOnDestroy(): void {
@@ -2102,8 +2129,17 @@ export class AppComponent implements OnDestroy {
     }
     this.activeCommandLastSequence = sequence;
 
-    const delta = eventPayload['delta'];
     const entryId = this.activeEntryId();
+    // « Claude travaille : Bash… »: a status line, never part of the answer.
+    const activity = readActivity(eventPayload);
+    if (activity !== null) {
+      if (entryId !== null) {
+        this.entries.update((log) => setActivity(log, entryId, activity));
+      }
+      return;
+    }
+
+    const delta = eventPayload['delta'];
     if (typeof delta !== 'string' || entryId === null) {
       return;
     }
@@ -2111,7 +2147,12 @@ export class AppComponent implements OnDestroy {
     this.activeCommandSawProgress = true;
     // PowerShell tags each chunk with its stream; Claude deltas are plain text.
     const stream = eventPayload['stream'] === 'stderr' ? 'stderr' : 'stdout';
-    this.entries.update((log) => appendText(log, entryId, delta, stream));
+    // The tool line Claude's call adds keeps the activity; answer text ends it.
+    const keepsActivity = eventPayload['event'] === 'message.tool_use';
+    this.entries.update((log) => {
+      const next = appendText(log, entryId, delta, stream);
+      return keepsActivity ? next : setActivity(next, entryId, null);
+    });
   }
 
   private handleCommandUpdated(payload: Record<string, unknown>): void {
@@ -2127,7 +2168,7 @@ export class AppComponent implements OnDestroy {
     this.captureSessionState(command);
     const entryId = this.activeEntryId();
     if (entryId !== null) {
-      this.entries.update((log) => this.finishEntry(log, entryId, command));
+      this.entries.update((log) => this.finishEntry(setActivity(log, entryId, null), entryId, command));
     }
     this.closePendingPermissions('expired');
     this.activeCommandId.set(null);

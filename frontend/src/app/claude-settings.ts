@@ -1,11 +1,12 @@
 /**
  * Defaults of a Claude Code turn sent from the chat.
  *
- * The timeout bounds the whole turn on the PC (Claude's work plus any time spent
- * answering a permission request). It travels in the payload, so changing it
- * here applies without updating the agent. The agent caps it at 3600 s.
+ * The cap of a turn on the PC: 60 min of Claude's work, the agent's maximum. An
+ * up-to-date agent does not count the time spent answering a permission
+ * request, and silence (a long tool call) never ends a turn. The server sets
+ * the same value on chat turns (`CONVERSATION_TIMEOUT_SECONDS`).
  */
-export const CLAUDE_TIMEOUT_SECONDS = 1200;
+export const CLAUDE_TIMEOUT_SECONDS = 3600;
 
 export const CLAUDE_PERMISSION_MODES = new Set(['acceptEdits', 'auto', 'bypassPermissions', 'manual', 'plan', 'default']);
 
