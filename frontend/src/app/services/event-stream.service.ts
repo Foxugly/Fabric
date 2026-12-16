@@ -23,7 +23,7 @@ export class EventStreamService {
   private readonly eventsSubject = new Subject<FabricEvent>();
   private socket: WebSocket | null = null;
   private opening = false;
-  private reconnectHandle: number | null = null;
+  private reconnectHandle: ReturnType<typeof setTimeout> | null = null;
 
   readonly connectionState$ = this.connectionStateSubject.asObservable();
   readonly events$ = this.eventsSubject.asObservable();

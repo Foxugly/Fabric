@@ -144,7 +144,7 @@ interface EventChoice {
       width: min(100vw, 520px);
       z-index: 901;
       overflow-y: auto;
-      padding: 18px;
+      padding: 18px calc(18px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) 18px;
       background: var(--bg);
       border-left: 1px solid var(--border);
       display: flex;
@@ -308,6 +308,19 @@ interface EventChoice {
 
     .add {
       align-self: flex-start;
+    }
+
+    /* Touch targets of at least 44 px on a phone (same breakpoint as the toolbar). */
+    @media (max-width: 960px) {
+      button,
+      input:not([type='checkbox']) {
+        min-height: 44px;
+      }
+
+      .check {
+        min-height: 44px;
+        align-items: center;
+      }
     }
 
     code {

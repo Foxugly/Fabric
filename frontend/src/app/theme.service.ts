@@ -49,12 +49,21 @@ export class ThemeService {
   }
 }
 
+/**
+ * Phone status bar colour (installed app, `<meta name="theme-color">`): the top
+ * bar's `--bg` in each theme (styles.css). index.html and the web manifest
+ * start on the dark one, the default look.
+ */
+export const THEME_COLORS: Record<Theme, string> = { dark: '#0f1419', light: '#ffffff' };
+
 /** Sets the theme on <html>. Exported for main.ts (before bootstrap). */
 export function applyTheme(theme: Theme = readInitialTheme()): void {
-  const root = globalThis.document?.documentElement;
+  const doc = globalThis.document;
+  const root = doc?.documentElement;
   if (root !== undefined) {
     root.dataset['theme'] = theme;
   }
+  doc?.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLORS[theme]);
 }
 
 export function readInitialTheme(): Theme {

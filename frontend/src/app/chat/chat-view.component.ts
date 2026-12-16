@@ -539,6 +539,38 @@ export class MarkdownPipe implements PipeTransform {
       opacity: 0.55;
       cursor: default;
     }
+
+    /* Phone (same breakpoint as the toolbar). */
+    @media (max-width: 960px) {
+      .chat-log {
+        padding: 12px;
+      }
+
+      .chat-input {
+        padding-left: 12px;
+        padding-right: 12px;
+      }
+
+      /* « Copier »: a touch target of at least 44 px. */
+      .link-button {
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 8px;
+      }
+
+      .code__bar {
+        padding: 0 0 0 10px;
+      }
+
+      /* PowerShell output keeps its columns: it scrolls inside its block, like
+         a code block, instead of wrapping a table letter by letter. */
+      .shell__output,
+      .shell__stderr {
+        white-space: pre;
+        overflow-wrap: normal;
+        overflow-x: auto;
+      }
+    }
   `],
 })
 export class ChatViewComponent {

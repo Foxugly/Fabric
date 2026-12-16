@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
-import { THEME_STORAGE_KEY, ThemeService, applyTheme, readInitialTheme } from './theme.service';
+import { THEME_COLORS, THEME_STORAGE_KEY, ThemeService, applyTheme, readInitialTheme } from './theme.service';
 
 describe('ThemeService', () => {
   let prefersLight = false;
@@ -44,6 +44,21 @@ describe('ThemeService', () => {
     prefersLight = true;
     applyTheme();
     expect(document.documentElement.dataset['theme']).toBe('light');
+  });
+
+  it('colours the phone status bar like the top bar of the theme', () => {
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.content = THEME_COLORS.dark;
+    document.head.appendChild(meta);
+    try {
+      applyTheme('light');
+      expect(meta.content).toBe('#ffffff');
+      applyTheme('dark');
+      expect(meta.content).toBe('#0f1419');
+    } finally {
+      meta.remove();
+    }
   });
 
   it('toggles, persists and applies the choice', () => {

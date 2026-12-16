@@ -45,6 +45,13 @@ import { LanguageService } from './language.service';
         font: inherit;
         cursor: pointer;
       }
+
+      /* Touch target of at least 44 px on a phone (same breakpoint as the toolbar). */
+      @media (max-width: 960px) {
+        .language-switcher {
+          height: 44px;
+        }
+      }
     `,
   ],
 })
