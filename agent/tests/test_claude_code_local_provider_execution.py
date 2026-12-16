@@ -41,11 +41,10 @@ class FakeMessageExecutor(ClaudeCodeMessageExecutor):
         self,
         payload: dict[str, Any],
     ) -> AsyncGenerator[StreamChunk, None]:
-        yield StreamDeltaEvent(sequence=1, delta="Final", snapshot="Final")
+        yield StreamDeltaEvent(sequence=1, delta="Final")
         yield StreamDeltaEvent(
             sequence=2,
             delta=" response",
-            snapshot="Final response",
         )
         yield ClaudeCodeExecutionResult(
             text="Final response",
@@ -119,13 +118,11 @@ async def test_provider_streams_and_reuses_cached_final_result() -> None:
             "event": "message.delta",
             "sequence": 1,
             "delta": "Final",
-            "snapshot": "Final",
         },
         {
             "event": "message.delta",
             "sequence": 2,
             "delta": " response",
-            "snapshot": "Final response",
         },
     ]
     assert result["text"] == "Final response"

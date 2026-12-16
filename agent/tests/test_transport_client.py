@@ -233,3 +233,56 @@ class RecordingGateway(PermissionGateway):
     ) -> bool:
         self.calls.append((request_id, decision, kwargs))
         return True
+
+
+class SnapshotDispatcher(FailingDispatcher):
+    """A provider still sending the old cumulative `snapshot`, and no text."""
+
+    async def execute(
+        self,
+        provider_name: str,
+        action: str,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        return {"session_id": "s1"}
+
+    async def stream(
+        self,
+        provider_name: str,
+        action: str,
+        payload: dict[str, Any],
+    ) -> Any:
+        yield {"event": "activity", "sequence": 1, "kind": "tool", "name": "Bash"}
+        yield {"event": "message.delta", "sequence": 2, "delta": "Hel",
+               "snapshot": "Hel"}
+        yield {"event": "message.delta", "sequence": 3, "delta": "lo",
+               "snapshot": "Hello"}
+
+
+@pytest.mark.asyncio
+async def test_progress_carries_deltas_only_and_text_falls_back_on_them() -> None:
+    client = CapturingClient()
+    client._dispatcher = cast(CommandDispatcher, SnapshotDispatcher())
+
+    await client._execute_command(
+        cast(ClientConnection, None),
+        "cmd-1",
+        "echo",
+        "echo.message.send",
+        {"text": "hi"},
+        "corr-1",
+    )
+
+    progress = [p for kind, _, p in client.messages if kind == "command.progress"]
+    assert progress == [
+        {"command_id": "cmd-1", "event": "activity", "sequence": 1,
+         "kind": "tool", "name": "Bash"},
+        {"command_id": "cmd-1", "event": "message.delta", "sequence": 2,
+         "delta": "Hel"},
+        {"command_id": "cmd-1", "event": "message.delta", "sequence": 3,
+         "delta": "lo"},
+    ]
+    completed = [p for kind, _, p in client.messages if kind == "command.completed"]
+    assert completed == [
+        {"command_id": "cmd-1", "result": {"session_id": "s1", "text": "Hello"}}
+    ]

@@ -214,3 +214,28 @@ def _recorder(published: list[PermissionRequest]):  # type: ignore[no-untyped-de
         published.append(request)
 
     return handler
+
+
+@pytest.mark.asyncio
+async def test_gateway_measures_how_long_a_command_waited_for_approvals() -> None:
+    gateway = PermissionGateway(handler=_recorder([]))
+    await gateway.start()
+    try:
+        assert gateway.paused_seconds("cmd-1") == 0
+        asking = asyncio.create_task(_ask(gateway))
+        await asyncio.sleep(0.2)
+        # Still waiting: the pause keeps growing.
+        assert gateway.paused_seconds("cmd-1") >= 0.15
+        assert gateway.paused_seconds("cmd-2") == 0
+
+        gateway.resolve("req-1", PermissionDecision(allowed=True), command_id="cmd-1")
+        await asyncio.wait_for(asking, timeout=5)
+        settled = gateway.paused_seconds("cmd-1")
+        await asyncio.sleep(0.1)
+
+        assert settled >= 0.15
+        assert gateway.paused_seconds("cmd-1") == settled
+        gateway.forget("cmd-1")
+        assert gateway.paused_seconds("cmd-1") == 0
+    finally:
+        await gateway.stop()
