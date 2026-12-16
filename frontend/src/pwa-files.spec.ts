@@ -71,6 +71,13 @@ describe('web manifest', () => {
 describe('index.html head', () => {
   const html = (): string => read('src/index.html');
 
+  it('links a tab icon that exists (no request to a missing /favicon.ico)', () => {
+    const icon = /<link rel="icon" type="image\/png" href="([^"]+)">/.exec(html());
+    expect(icon).not.toBeNull();
+    expect(existsSync(join(ROOT, 'public', icon![1]))).toBe(true);
+    expect(icon![1]).toMatch(/-v\d+\.png$/);
+  });
+
   it('links the manifest and a 180 px apple-touch-icon that exists', () => {
     expect(html()).toContain('<link rel="manifest" href="manifest.webmanifest">');
     const apple = /<link rel="apple-touch-icon" href="([^"]+)">/.exec(html());
