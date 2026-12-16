@@ -4,7 +4,16 @@
     <meta charset="utf-8">
     <title>Fabric</title>
     <base href="/">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <!-- Installable app (PWA, no service worker): docs/superpowers/specs/2026-12-16-pwa-design.md -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="icons/fabric-180-v1.png">
+    <!-- Status bar = the top bar colour (--bg); ThemeService switches it with the theme. -->
+    <meta name="theme-color" content="#0f1419">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Fabric">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <!--
       Sentry config, substituted at deploy time from /run/fabric/.env
       (deploy/ssm-remote.sh). Meta tags rather than an injected inline script:
