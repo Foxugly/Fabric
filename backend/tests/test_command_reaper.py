@@ -80,3 +80,14 @@ def test_a_long_timeout_is_honoured(agent: Agent) -> None:
 
     command.refresh_from_db()
     assert command.status == CommandStatus.RUNNING
+
+
+@pytest.mark.django_db
+def test_a_60_minute_turn_is_not_reaped_before_the_agent_cap(agent: Agent) -> None:
+    """The agent owns the 60-min cap; the reaper only steps in once it passed."""
+    command = _command(agent, started_ago=3600, timeout=3600)
+
+    assert reap_stale_commands() == 0
+
+    command.refresh_from_db()
+    assert command.status == CommandStatus.RUNNING

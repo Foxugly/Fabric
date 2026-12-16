@@ -16,7 +16,7 @@ from asgiref.sync import sync_to_async
 from channels.testing.websocket import WebsocketCommunicator
 from django.contrib.auth import get_user_model
 from shared.protocol import build_message
-from ws_helpers import agent_headers
+from ws_helpers import BROWSER_HEADERS, agent_headers, events_path
 
 from apps.agents.models import Agent
 from apps.commands.models import (
@@ -26,6 +26,12 @@ from apps.commands.models import (
     PermissionRequest,
 )
 from apps.commands.output_cap import TRUNCATION_MARKER, cap_strings
+from apps.conversations.models import (
+    Conversation,
+    Message,
+    MessageRole,
+    MessageStatus,
+)
 from config.asgi import application
 
 
@@ -270,3 +276,177 @@ def test_cap_strings_spends_one_budget_across_the_structure() -> None:
     assert truncated is True
     assert cap_strings(value, 100) == (value, 13, False)
     assert json.dumps(cap_strings("x", 0)[0]) == json.dumps(TRUNCATION_MARKER)
+
+
+async def _wait_for_events(
+    command: Command, count: int, timeout: float = 60.0
+) -> list[CommandEvent]:
+    """Poll until `count` events are stored: hundreds of frames take a while."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    events: list[CommandEvent] = []
+    while loop.time() < deadline:
+        events = await _events(command)
+        if len(events) >= count:
+            break
+        await asyncio.sleep(0.05)
+    return events
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db(transaction=True)
+async def test_a_long_answer_in_small_deltas_is_fully_stored() -> None:
+    """The budget counts real output: 50 000 chars in 70-char deltas all fit."""
+    _agent, command, communicator = await _setup("long-answer")
+    deltas = ["x" * 70 for _ in range(50_000 // 70)] + ["y" * (50_000 % 70)]
+
+    for sequence, delta in enumerate(deltas, start=1):
+        await communicator.send_json_to(
+            _progress(command, sequence=sequence, delta=delta)
+        )
+    events = await _wait_for_events(command, len(deltas))
+
+    stored = "".join(event.payload["delta"] for event in events)
+    assert stored == "".join(deltas)
+    assert TRUNCATION_MARKER not in stored
+    await communicator.disconnect()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db(transaction=True)
+async def test_an_old_agent_snapshot_is_dropped_and_not_counted(
+    settings: Any,
+) -> None:
+    """An old agent repeats the whole answer in `snapshot` on every frame.
+
+    Counting it spent the budget quadratically and cut answers after ~5 000
+    chars; it is neither stored nor counted any more.
+    """
+    settings.FABRIC_COMMAND_OUTPUT_MAX_CHARS = 1_000
+    _agent, command, communicator = await _setup("old-snapshot")
+    snapshot = ""
+    deltas = ["z" * 70 for _ in range(14)]  # 980 chars of real output
+
+    for sequence, delta in enumerate(deltas, start=1):
+        snapshot += delta
+        await communicator.send_json_to(
+            _progress(command, sequence=sequence, delta=delta, snapshot=snapshot)
+        )
+    events = await _wait_for_events(command, len(deltas))
+
+    assert "".join(event.payload["delta"] for event in events) == snapshot
+    assert all("snapshot" not in event.payload for event in events)
+    await communicator.disconnect()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db(transaction=True)
+async def test_an_activity_event_is_stored_but_not_counted_nor_appended(
+    settings: Any,
+) -> None:
+    settings.FABRIC_COMMAND_OUTPUT_MAX_CHARS = 10
+    agent, command, communicator = await _setup("activity")
+    assert agent.owner_id is not None
+    await Message.objects.acreate(
+        conversation=await Conversation.objects.acreate(
+            owner_id=agent.owner_id,
+            agent_id=command.agent_id,
+            provider="claude_code_local",
+        ),
+        command=command,
+        role=MessageRole.ASSISTANT,
+        content="",
+        status=MessageStatus.RUNNING,
+    )
+
+    await communicator.send_json_to(
+        _progress(
+            command,
+            sequence=1,
+            event="activity",
+            kind="tool",
+            name="Bash" * 50,
+            input={"command": "secret"},
+        )
+    )
+    await communicator.send_json_to(
+        _progress(command, sequence=2, delta="0123456789")
+    )
+    events = await _wait_for_events(command, 2)
+
+    assert events[0].event_type == "activity"
+    assert events[0].payload == {
+        "command_id": str(command.id),
+        "sequence": 1,
+        "event": "activity",
+        "kind": "tool",
+        "name": ("Bash" * 50)[:64],
+    }
+    assert events[1].payload["delta"] == "0123456789"
+    message = await Message.objects.aget(command=command)
+    assert message.content == "0123456789"
+    await communicator.disconnect()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db(transaction=True)
+async def test_a_malformed_activity_gets_a_protocol_error() -> None:
+    _agent, command, communicator = await _setup("bad-activity")
+
+    await communicator.send_json_to(
+        _progress(command, sequence=1, event="activity", name={"x": 1})
+    )
+    assert "name" in await _expect_protocol_error(communicator)
+    await communicator.disconnect()
+
+
+async def _browser_socket(agent: Agent) -> WebsocketCommunicator:
+    assert agent.owner_id is not None
+    owner = await get_user_model().objects.aget(id=agent.owner_id)
+    socket = WebsocketCommunicator(
+        application, await events_path(owner), headers=BROWSER_HEADERS
+    )
+    connected, _ = await socket.connect()
+    assert connected is True
+    return socket
+
+
+async def _relayed_sequences(socket: WebsocketCommunicator) -> list[int]:
+    """Sequences of every `command.event` the browser received so far."""
+    sequences: list[int] = []
+    while not await socket.receive_nothing(timeout=0.3):
+        message = await socket.receive_json_from()
+        if message.get("type") == "command.event":
+            sequences.append(int(message["payload"]["event"]["sequence"]))
+    return sequences
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db(transaction=True)
+async def test_activity_events_past_the_cap_are_neither_stored_nor_relayed(
+    settings: Any,
+) -> None:
+    settings.FABRIC_COMMAND_ACTIVITY_MAX_EVENTS = 3
+    agent, command, communicator = await _setup("activity-flood")
+    events_socket = await _browser_socket(agent)
+
+    for sequence in range(1, 7):
+        await communicator.send_json_to(
+            _progress(command, sequence=sequence, event="activity", name="Bash")
+        )
+    await communicator.send_json_to(_progress(command, sequence=7, delta="still"))
+    await _wait_for_events(command, 4)
+    await asyncio.sleep(0.2)
+    events = await _events(command)
+
+    assert [event.event_type for event in events] == [
+        "activity",
+        "activity",
+        "activity",
+        "message.delta",
+    ]
+    assert events[-1].payload["delta"] == "still"
+    relayed = await _relayed_sequences(events_socket)
+    assert relayed == [1, 2, 3, 7]
+    await events_socket.disconnect()
+    await communicator.disconnect()

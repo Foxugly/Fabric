@@ -25,9 +25,12 @@ PROVIDER_ACTIONS: dict[str, str] = {
     "echo": "echo.message.send",
     "claude_code_local": "claude_code_local.message.send",
 }
-#: Bounds a whole turn on the PC (Claude's work and any approval wait). It is
-#: sent with the command, so it applies without updating the agent.
-CONVERSATION_TIMEOUT_SECONDS = 1200
+#: Caps a whole turn on the PC at 60 min, the agent's maximum. Silence is not
+#: a reason to stop: a long tool call or long thinking streams nothing. The
+#: agent is the authority (an up-to-date agent does not count the time spent
+#: waiting for an approval); the reaper only catches an agent that went quiet
+#: for good, `timeout_seconds` + grace after the start or the last approval.
+CONVERSATION_TIMEOUT_SECONDS = 3600
 #: Same default as the terminal. The PC's `policy.toml` has the last word: a
 #: mode it does not list makes the turn fail with `policy_refused`.
 CLAUDE_DEFAULT_PERMISSION_MODE = "bypassPermissions"

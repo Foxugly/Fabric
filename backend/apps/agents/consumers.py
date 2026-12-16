@@ -75,6 +75,15 @@ _ACTIVE_STATUSES = {
 
 _MAX_SEQUENCE = 2_147_483_647
 
+#: A progress event saying what Claude is doing (a tool, thinking) while no
+#: text flows. Relayed to the chat, never counted nor appended as answer text.
+ACTIVITY_EVENT = "activity"
+_ACTIVITY_FIELD_MAX_CHARS = 64
+
+#: Old agents repeat the whole answer so far in every progress frame. Nothing
+#: reads it, and counting it spent the output budget quadratically.
+_DROPPED_PROGRESS_KEYS = frozenset({"snapshot"})
+
 _COMMAND_MESSAGES = {
     "command.accepted",
     "command.started",
@@ -135,6 +144,10 @@ def _payload_error(message_type: str, payload: dict[str, Any]) -> str | None:
             return "event must be a string of at most 64 characters"
         if not _optional(payload, "delta", str):
             return "delta must be a string"
+        if event == ACTIVITY_EVENT and not (
+            _optional(payload, "kind", str) and _optional(payload, "name", str)
+        ):
+            return "activity kind and name must be strings"
     elif message_type == "session.action_required":
         if not _is_uuid(payload.get("request_id")):
             return "request_id must be a UUID"
@@ -199,6 +212,7 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
         self._window_count = 0
         #: Output characters stored so far per command (progress deltas).
         self._output_used: dict[str, int] = {}
+        self._activity_stored: dict[str, int] = {}
 
     async def connect(self) -> None:
         agent = await sync_to_async(authenticate_agent)(self.scope)
@@ -515,22 +529,45 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
             )
             return
 
-        # Cap the output stored per command (I4): once the budget is spent the
-        # last stored event ends with a marker and later ones are dropped.
-        key = str(command.id)
-        used = self._output_used.get(key, 0)
-        budget = output_max_chars() - used
-        if budget <= 0:
-            return
         envelope_keys = {"command_id", "sequence", "event"}
-        body, spent, _ = cap_strings(
-            {k: v for k, v in payload.items() if k not in envelope_keys}, budget
-        )
-        self._output_used[key] = used + max(spent, 1)
-        stored = {
-            **{k: v for k, v in payload.items() if k in envelope_keys},
-            **body,
-        }
+        envelope = {k: v for k, v in payload.items() if k in envelope_keys}
+        is_activity = payload.get("event") == ACTIVITY_EVENT
+        if is_activity:
+            # Bounded in number (one row and one browser fan-out each): a
+            # misbehaving agent cannot flood the table at the socket's rate.
+            key = str(command.id)
+            stored_count = self._activity_stored.get(key, 0)
+            if stored_count >= int(settings.FABRIC_COMMAND_ACTIVITY_MAX_EVENTS):
+                return
+            self._activity_stored[key] = stored_count + 1
+            # Only the fields the chat shows, each short: no tool input.
+            stored = {
+                **envelope,
+                **{
+                    field: value[:_ACTIVITY_FIELD_MAX_CHARS]
+                    for field in ("kind", "name")
+                    if isinstance(value := payload.get(field), str)
+                },
+            }
+        else:
+            # Cap the output stored per command (I4): once the budget is spent
+            # the last stored event ends with a marker and later ones are
+            # dropped.
+            key = str(command.id)
+            used = self._output_used.get(key, 0)
+            budget = output_max_chars() - used
+            if budget <= 0:
+                return
+            body, spent, _ = cap_strings(
+                {
+                    k: v
+                    for k, v in payload.items()
+                    if k not in envelope_keys and k not in _DROPPED_PROGRESS_KEYS
+                },
+                budget,
+            )
+            self._output_used[key] = used + max(spent, 1)
+            stored = {**envelope, **body}
 
         try:
             with transaction.atomic():
@@ -547,10 +584,11 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
                 command.id,
             )
             return
-        delta = stored.get("delta")
-        sync_message_for_command_progress(
-            command, delta if isinstance(delta, str) else ""
-        )
+        if not is_activity:
+            delta = stored.get("delta")
+            sync_message_for_command_progress(
+                command, delta if isinstance(delta, str) else ""
+            )
         publish_command_event(command, command_event)
 
     def _register_permission_request(self, payload: dict[str, object]) -> None:
@@ -595,6 +633,7 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
             payload.get("result") or {}, output_max_chars()
         )
         self._output_used.pop(str(command.id), None)
+        self._activity_stored.pop(str(command.id), None)
         command.finished_at = timezone.now()
         command.save(update_fields=["status", "result", "finished_at", "updated_at"])
         Agent.objects.filter(id=command.agent_id).exclude(
@@ -620,6 +659,7 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
             str(payload.get("error") or "Unknown error"), ERROR_MAX_CHARS
         )
         self._output_used.pop(str(command.id), None)
+        self._activity_stored.pop(str(command.id), None)
         command.finished_at = timezone.now()
         command.save(update_fields=["status", "error", "finished_at", "updated_at"])
         Agent.objects.filter(id=command.agent_id).exclude(
