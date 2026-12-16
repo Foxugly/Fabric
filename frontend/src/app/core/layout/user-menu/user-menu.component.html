@@ -1,0 +1,39 @@
+<div class="user-menu">
+  <button
+    type="button"
+    class="user-trigger"
+    [attr.aria-haspopup]="'menu'"
+    [attr.aria-expanded]="open()"
+    [attr.aria-label]="'userMenu.aria' | transloco"
+    (click)="toggle()"
+  >
+    <i class="pi pi-user" aria-hidden="true"></i>
+    <span class="user-trigger__email">{{ username() }}</span>
+  </button>
+
+  @if (open()) {
+    <div class="user-menu__panel" role="menu">
+      <button
+        type="button"
+        class="user-menu__item"
+        role="menuitem"
+        [title]="'tips.notifications' | transloco"
+        (click)="pick('notifications')"
+      >
+        <i class="pi pi-bell user-menu__item-icon" aria-hidden="true"></i>
+        <span>{{ 'toolbar.notifications' | transloco }}</span>
+      </button>
+      <div class="user-menu__sep" role="separator"></div>
+      <button
+        type="button"
+        class="user-menu__item user-menu__item--danger"
+        role="menuitem"
+        [title]="'tips.signOut' | transloco"
+        (click)="pick('logout')"
+      >
+        <i class="pi pi-sign-out user-menu__item-icon" aria-hidden="true"></i>
+        <span>{{ 'toolbar.signOut' | transloco }}</span>
+      </button>
+    </div>
+  }
+</div>

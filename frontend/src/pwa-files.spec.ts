@@ -102,12 +102,15 @@ describe('index.html head', () => {
 
 describe('notched screens (viewport-fit=cover)', () => {
   it('keeps the app clear of the notch and the home bar', () => {
-    const app = read('src/app/app.component.ts');
+    // The shell (.fox-shell) wraps every screen, signed in or not; the footer
+    // is its last row, so it is what sits on the home bar.
+    const shell = /\.fox-shell \{([^}]*)\}/.exec(read('src/app/app.component.scss'));
+    expect(shell, '.fox-shell').not.toBeNull();
     for (const side of ['left', 'right', 'bottom']) {
-      expect(app, side).toContain(`env(safe-area-inset-${side})`);
+      expect(shell![1], side).toContain(`padding-${side}: env(safe-area-inset-${side})`);
     }
-    // The message box sits on the home bar.
-    expect(read('src/app/chat/chat-view.component.ts')).toContain('env(safe-area-inset-bottom)');
+    // Not twice: the message box no longer sits on the home bar (the footer does).
+    expect(read('src/app/chat/chat-view.component.ts')).not.toContain('env(safe-area-inset-bottom)');
   });
 });
 

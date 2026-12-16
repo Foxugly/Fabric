@@ -310,8 +310,8 @@ interface EventChoice {
       align-self: flex-start;
     }
 
-    /* Touch targets of at least 44 px on a phone (same breakpoint as the toolbar). */
-    @media (max-width: 960px) {
+    /* Touch targets of at least 44 px on a phone (same breakpoint as the session bar, $bp-lg). */
+    @media (max-width: 1024px) {
       button,
       input:not([type='checkbox']) {
         min-height: 44px;

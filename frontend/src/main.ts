@@ -75,6 +75,8 @@ bootstrapApplication(AppComponent, {
     provideOptimus({
       theme: {
         preset: Aura,
+        // Same switch as the fleet: ThemeService toggles .dark-mode on <html>.
+        options: { darkModeSelector: '.dark-mode' },
       },
     }),
     ...(sentryEnabled ? sentryProviders() : []),

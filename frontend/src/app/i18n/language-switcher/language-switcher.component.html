@@ -1,0 +1,36 @@
+<div class="ls-root">
+  <button
+    type="button"
+    class="ls-trigger"
+    [pTooltip]="currentNativeName()"
+    [attr.aria-label]="'language.switch' | transloco"
+    [attr.aria-haspopup]="'menu'"
+    [attr.aria-expanded]="open()"
+    [attr.aria-controls]="'ls-menu'"
+    (click)="toggle()"
+  >
+    <span class="ls-code">{{ current() | uppercase }}</span>
+  </button>
+
+  @if (open()) {
+    <div role="menu" id="ls-menu" class="ls-menu">
+      @for (lang of languages; track lang; let i = $index) {
+        <button
+          #menuitem
+          type="button"
+          role="menuitem"
+          class="ls-item"
+          [class.is-active]="lang === current()"
+          [attr.aria-current]="lang === current() ? 'true' : null"
+          [attr.tabindex]="i === focusedIndex() ? 0 : -1"
+          (click)="select(lang)"
+        >
+          <span class="ls-chip">{{ lang }}</span>
+          @if (lang === current()) {
+            <i class="pi pi-check ls-check" aria-hidden="true"></i>
+          }
+        </button>
+      }
+    </div>
+  }
+</div>

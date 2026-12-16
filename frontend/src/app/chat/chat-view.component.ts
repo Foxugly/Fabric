@@ -500,7 +500,9 @@ export class MarkdownPipe implements PipeTransform {
       display: flex;
       gap: 10px;
       align-items: flex-end;
-      padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+      /* The home bar inset is the shell's (app.component.scss): the footer, not
+         this box, sits at the bottom of the screen. */
+      padding: 12px 18px;
       border-top: 1px solid var(--border);
       background: var(--bg-deep);
     }
@@ -549,8 +551,8 @@ export class MarkdownPipe implements PipeTransform {
       cursor: default;
     }
 
-    /* Phone (same breakpoint as the toolbar). */
-    @media (max-width: 960px) {
+    /* Phone and tablet (same breakpoint as the session bar, $bp-lg). */
+    @media (max-width: 1024px) {
       .chat-log {
         padding: 12px;
       }
