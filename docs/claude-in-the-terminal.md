@@ -160,5 +160,8 @@ n'a aucune cible.
   la question comme réponse ; il suffit de répondre par un nouveau message.
 - Pas de reprise après rechargement **pendant** qu'un tour est en cours côté
   Claude : seul l'état PowerShell est resynchronisé au retour.
-- Le timeout par tour est de 1200 s (20 min), envoyé par le chat et par
-  l'API des conversations ; plafond 3600 s côté agent.
+- Un tour est plafonné à 3600 s (60 min), le maximum de l'agent, envoyé par
+  le chat et par l'API des conversations. Le silence ne l'arrête pas (un long
+  appel d'outil ne produit rien) ; un agent à jour ne compte pas l'attente
+  d'une approbation. Au-delà, le tour échoue avec « Tour arrêté après 60 min
+  (limite) ».

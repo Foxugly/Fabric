@@ -11,8 +11,8 @@ describe('claude settings', () => {
     expect(CLAUDE_PERMISSION_MODES.has(DEFAULT_CLAUDE_PERMISSION_MODE)).toBe(true);
   });
 
-  it('gives a turn 20 minutes, within the agent cap', () => {
-    expect(CLAUDE_TIMEOUT_SECONDS).toBe(1200);
+  it('gives a turn 60 minutes, the agent cap', () => {
+    expect(CLAUDE_TIMEOUT_SECONDS).toBe(3600);
     expect(CLAUDE_TIMEOUT_SECONDS).toBeLessThanOrEqual(3600);
   });
 

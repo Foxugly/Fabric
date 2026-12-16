@@ -1,9 +1,15 @@
 /** What the chat shows, in order. Pure helpers: every change returns a new array. */
 export type EntryState = 'running' | 'done' | 'failed' | 'cancelled';
 
+/** What Claude is busy with while no text flows: a tool (by name), or thinking. */
+export interface ClaudeActivity {
+  kind: 'tool' | 'thinking';
+  name: string;
+}
+
 export type ChatEntry =
   | { id: string; kind: 'user'; text: string }
-  | { id: string; kind: 'claude'; text: string; state: EntryState; error?: string }
+  | { id: string; kind: 'claude'; text: string; state: EntryState; error?: string; activity?: ClaudeActivity }
   | {
       id: string;
       kind: 'shell';
@@ -59,6 +65,38 @@ export function appendText(
         : { ...entry, output: keepTail(entry.output + delta, CHAT_LOG_MAX_CHARS) };
     }
     return entry;
+  });
+}
+
+const ACTIVITY_NAME_MAX = 64;
+
+/** The activity an agent `activity` progress event announces, or null for any other event. */
+export function readActivity(payload: Record<string, unknown>): ClaudeActivity | null {
+  if (payload['event'] !== 'activity') {
+    return null;
+  }
+  const kind = payload['kind'];
+  if (kind !== 'tool' && kind !== 'thinking') {
+    return null;
+  }
+  const name = typeof payload['name'] === 'string' ? payload['name'].slice(0, ACTIVITY_NAME_MAX) : '';
+  return { kind, name };
+}
+
+/** Shows (or, with null, clears) the activity line of a Claude bubble. */
+export function setActivity(log: ChatEntry[], id: string, activity: ClaudeActivity | null): ChatEntry[] {
+  return log.map((entry) => {
+    if (entry.id !== id || entry.kind !== 'claude') {
+      return entry;
+    }
+    if (activity === null) {
+      if (entry.activity === undefined) {
+        return entry;
+      }
+      const { activity: _cleared, ...rest } = entry;
+      return rest;
+    }
+    return { ...entry, activity };
   });
 }
 
@@ -141,6 +179,14 @@ export function capLog(
 
 const isString = (value: unknown): value is string => typeof value === 'string';
 
+function isActivity(value: unknown): value is ClaudeActivity {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const a = value as Record<string, unknown>;
+  return (a['kind'] === 'tool' || a['kind'] === 'thinking') && isString(a['name']);
+}
+
 function isEntry(value: unknown): value is ChatEntry {
   if (typeof value !== 'object' || value === null) {
     return false;
@@ -154,7 +200,7 @@ function isEntry(value: unknown): value is ChatEntry {
     case 'notice':
       return isString(e['text']);
     case 'claude':
-      return isString(e['text']) && isString(e['state']);
+      return isString(e['text']) && isString(e['state']) && (e['activity'] === undefined || isActivity(e['activity']));
     case 'shell':
       return (
         isString(e['command']) &&

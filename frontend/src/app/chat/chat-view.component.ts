@@ -102,7 +102,15 @@ export class MarkdownPipe implements PipeTransform {
                   }
                 }
               }
-              @if (entry.state === 'running' && entry.text.length === 0) {
+              @if (entry.state === 'running' && entry.activity) {
+                <p class="msg__activity" role="status">
+                  @if (entry.activity.kind === 'tool') {
+                    {{ 'chat.activity.tool' | transloco: { name: entry.activity.name } }}
+                  } @else {
+                    {{ 'chat.thinking' | transloco }}
+                  }
+                </p>
+              } @else if (entry.state === 'running' && entry.text.length === 0) {
                 <p class="msg__thinking" role="status">{{ 'chat.thinking' | transloco }}</p>
               }
               @if (entry.state === 'failed') {
@@ -357,6 +365,7 @@ export class MarkdownPipe implements PipeTransform {
     }
 
     .msg__thinking,
+    .msg__activity,
     .msg__muted {
       color: var(--muted-2);
       font-style: italic;

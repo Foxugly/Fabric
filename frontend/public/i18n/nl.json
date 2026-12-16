@@ -92,6 +92,9 @@
     "send": "Versturen",
     "stop": "Stop",
     "thinking": "Claude denkt na…",
+    "activity": {
+      "tool": "Claude is bezig: {{name}}…"
+    },
     "failed": "Mislukt",
     "stopped": "Onderbroken",
     "copy": "Kopiëren",

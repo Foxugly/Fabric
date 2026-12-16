@@ -92,6 +92,9 @@
     "send": "Enviar",
     "stop": "Parar",
     "thinking": "Claude está pensando…",
+    "activity": {
+      "tool": "Claude está trabajando: {{name}}…"
+    },
     "failed": "Error",
     "stopped": "Interrumpido",
     "copy": "Copiar",
