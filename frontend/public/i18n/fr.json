@@ -1,6 +1,7 @@
 {
   "app": {
-    "title": "Fabric"
+    "title": "Fabric",
+    "tagline": "Claude Code et PowerShell sur votre PC, à distance"
   },
   "status": {
     "sessionOpen": "session ouverte",
@@ -15,7 +16,7 @@
   "toolbar": {
     "workingDirectoryPlaceholder": "Répertoire de travail (ex. C:\\Projects\\mon-depot)",
     "notifications": "Notifications",
-    "signOut": "Se déconnecter",
+    "signOut": "Déconnexion",
     "agent": "PC",
     "permissionMode": "Mode d'autorisation de Claude",
     "newConversation": "Nouvelle conversation",
@@ -62,7 +63,8 @@
       "throttled": "Trop de tentatives. Patientez une minute puis réessayez.",
       "failed": "Échec de la vérification. Réessayez.",
       "locked": "Trop de codes invalides : la connexion est verrouillée pendant 24 heures (ou jusqu'à sa réinitialisation par l'administrateur)."
-    }
+    },
+    "title": "Connexion"
   },
   "notifications": {
     "title": "Notifications",
@@ -168,5 +170,16 @@
     "still1": "Vérifie que le PC est allumé (pas en veille) et connecté à Internet.",
     "still2": "Après une mise à jour de Fabric, l'agent doit aussi être mis à jour. Dans PowerShell, va dans le dossier Fabric du PC, puis lance :",
     "close": "J'ai compris"
+  },
+  "footer": {
+    "version_label": "Version {{ version }}",
+    "author": "Foxugly",
+    "rights": "Tous droits réservés"
+  },
+  "userMenu": {
+    "aria": "Menu utilisateur"
+  },
+  "common": {
+    "skip_to_content": "Aller au contenu"
   }
 }

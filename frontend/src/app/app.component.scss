@@ -1,0 +1,641 @@
+.runtime-error pre,
+.agent-help__body pre {
+  margin: 0;
+}
+
+.status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--dot-idle);
+  display: inline-block;
+}
+
+.status-dot.online,
+.status-dot.busy {
+  background: var(--dot-ok);
+}
+
+.status-dot.connecting {
+  background: var(--dot-warn);
+}
+
+.status-dot.error,
+.status-dot.offline,
+.status-dot.disabled {
+  background: var(--dot-bad);
+}
+
+.status-help {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--dot-bad);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.agent-help-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 899;
+  background: var(--scrim);
+}
+
+.folder-picker.agent-help {
+  width: min(calc(100vw - 24px), 560px);
+  max-height: min(86dvh, 720px);
+}
+
+.agent-help__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.folder-picker .agent-help__body {
+  padding: 4px 16px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+
+.agent-help__body p {
+  margin: 8px 0 0;
+}
+
+.agent-help__body h3 {
+  margin: 14px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.agent-help__body ol,
+.agent-help__body ul {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-help__command {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.agent-help__command code {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.agent-help__command button {
+  flex: none;
+  height: 34px;
+}
+
+/* Native controls of the session bar and the dialogs (the sign-in cards use
+   Optimus UI components). Fleet look: --radius corners, emerald primary,
+   neutral secondary. */
+:is(.session-bar, .folder-picker) :is(select, input, button) {
+  height: 2.5rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: inherit;
+  padding: 0 0.75rem;
+  font: inherit;
+  font-size: 0.92rem;
+}
+
+:is(.session-bar, .folder-picker) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 500;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--accent-strong);
+    border-color: var(--accent-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  &.secondary-button {
+    background: var(--surface);
+    border-color: var(--border-strong);
+    color: var(--ink);
+
+    &:hover:not(:disabled) {
+      background: var(--surface-2);
+      border-color: var(--muted);
+    }
+  }
+}
+
+:is(.session-bar, .folder-picker) :is(select, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+  border-color: var(--accent);
+}
+
+.folder-picker {
+  position: fixed;
+  z-index: 900;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(calc(100vw - 24px), 460px);
+  max-height: min(70dvh, 560px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 32px var(--shadow);
+}
+
+.folder-picker__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.folder-picker__path {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12.5px;
+  color: var(--link);
+  overflow-wrap: anywhere;
+}
+
+.folder-picker__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+}
+
+.folder-picker .folder-picker__item {
+  height: auto;
+  min-height: 40px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.folder-picker .folder-picker__item:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.folder-picker__note,
+.folder-picker__error {
+  margin: 8px 10px;
+  font-size: 13px;
+  color: var(--muted-2);
+}
+
+.folder-picker__error {
+  color: var(--danger-text);
+  white-space: pre-wrap;
+}
+
+.history-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.folder-picker .history-row__open {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+}
+
+.folder-picker .history-row__open--current {
+  background: var(--selected);
+}
+
+.history-row__title {
+  font-size: 14px;
+}
+
+.history-row__date {
+  font-size: 12px;
+  color: var(--muted-2);
+}
+
+.history-row__delete {
+  height: auto;
+  width: 40px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--muted-2);
+}
+
+.history-row__delete:hover:not(:disabled) {
+  color: var(--danger-text);
+  background: var(--surface-2);
+}
+
+.history-note {
+  flex: 1;
+  align-self: center;
+  font-size: 12px;
+  color: var(--muted-2);
+}
+
+.folder-picker__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.runtime-error {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1000;
+  width: min(calc(100vw - 32px), 760px);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-on);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.runtime-error pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+}
+
+.mfa-qr {
+  justify-self: center;
+  width: 200px;
+  height: 200px;
+  padding: 8px;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.mfa-secret {
+  display: block;
+  padding: 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 13px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.recovery-codes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 14px;
+  text-align: center;
+}
+
+/* ── Shell (fleet standard §Layout): topmenu · session bar · main · footer ── */
+.fox-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--surface-2);
+  color: var(--ink);
+  /* Installed app on a notched phone (viewport-fit=cover in index.html): keep
+     clear of the notch in landscape and of the home bar (the footer, last row,
+     sits on it). 0 everywhere else. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Signed in: the page never scrolls, the conversation does (input stays in view). */
+.fox-shell--app {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+
+  app-topmenu,
+  .session-bar,
+  app-footer {
+    flex: none;
+  }
+}
+
+.chat-shell {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  background: var(--surface);
+  border-inline: 1px solid var(--border);
+
+  &:focus {
+    outline: none;
+  }
+}
+
+/* ── PC status, in the topmenu's centre zone (on the dark chrome) ─────────── */
+.pc-status {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+  font-size: 0.85rem;
+  color: rgba(248, 250, 252, 0.82);
+}
+
+.pc-status__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--chrome-ink);
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+  transition: background 0.15s ease;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--chrome-ink-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.pc-status__text {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 12rem;
+}
+
+.pc-status__state {
+  color: rgba(248, 250, 252, 0.65);
+}
+
+.pc-status__extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+
+  i {
+    font-size: 0.8rem;
+    color: var(--chrome-accent);
+  }
+}
+
+/* ── Session bar: PC, folder, Claude mode, history, new conversation ──────── */
+.session-bar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.session-bar__inner {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 0.6rem var(--content-pad);
+}
+
+.session-bar__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.session-bar__folder {
+  display: flex;
+  gap: 0.5rem;
+  flex: 1 1 22rem;
+  min-width: 0;
+
+  input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.session-bar__spacer {
+  flex: 1 1 0;
+}
+
+/* Doubled class: outranks the generic `:is(.session-bar, …) button` rule. */
+.session-bar .session-bar__toggle {
+  display: none;
+}
+
+/* ── Sign-in (fleet standard §Auth): app-auth-card in the public shell ───── */
+.login-main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 1.5rem var(--content-pad);
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.auth-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.auth-field {
+  display: grid;
+  gap: 0.35rem;
+
+  label {
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+
+  input {
+    width: 100%;
+  }
+}
+
+.auth-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+:host ::ng-deep .auth-password,
+:host ::ng-deep .auth-password input {
+  width: 100%;
+}
+
+:host ::ng-deep .auth-submit {
+  width: 100%;
+
+  &.p-button,
+  .p-button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+.mfa-code {
+  width: 100%;
+  letter-spacing: 0.2em;
+  text-align: center;
+  font-family: Consolas, 'Courier New', monospace;
+}
+
+.link-button {
+  justify-self: center;
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
+/* Below the top-menu breakpoint the settings fold behind one button, so the
+   conversation keeps the screen on a phone. */
+@media (max-width: 1024px) {
+  .session-bar .session-bar__toggle {
+    display: inline-flex;
+  }
+
+  .session-bar__controls {
+    display: none;
+    margin-top: 0.6rem;
+  }
+
+  .session-bar__controls--open {
+    display: flex;
+  }
+
+  .session-bar__folder {
+    flex-basis: 100%;
+  }
+
+  .session-bar__spacer {
+    display: none;
+  }
+
+  /* Touch targets of at least 44 px: Fabric is often answered from a phone. */
+  .pc-status__button,
+  :is(.session-bar, .folder-picker) :is(select, input, button),
+  .agent-help__command button {
+    height: 44px;
+  }
+
+  .folder-picker .folder-picker__item {
+    min-height: 44px;
+  }
+
+  .history-row__delete {
+    width: 44px;
+  }
+
+  .link-button {
+    min-height: 44px;
+  }
+
+  .auth-form input,
+  :host ::ng-deep .auth-password input,
+  :host ::ng-deep .auth-submit.p-button,
+  :host ::ng-deep .auth-submit .p-button {
+    min-height: 44px;
+  }
+
+  /* Optimus UI's show/hide-password eye is a bare 16 px icon. */
+  :host ::ng-deep .auth-password .p-password-toggle-mask-icon {
+    box-sizing: content-box;
+    padding: 14px;
+    margin-top: -14px;
+    inset-inline-end: calc(0.75rem - 14px);
+  }
+}
+
+@media (max-width: 640px) {
+  .pc-status__state,
+  .pc-status__extra {
+    display: none;
+  }
+
+  .chat-shell {
+    border-inline: 0;
+  }
+}

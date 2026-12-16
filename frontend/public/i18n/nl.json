@@ -1,6 +1,7 @@
 {
   "app": {
-    "title": "Fabric"
+    "title": "Fabric",
+    "tagline": "Claude Code en PowerShell op uw pc, op afstand"
   },
   "status": {
     "sessionOpen": "sessie open",
@@ -62,7 +63,8 @@
       "throttled": "Te veel pogingen. Wacht een minuut en probeer het opnieuw.",
       "failed": "Verificatie mislukt. Probeer het opnieuw.",
       "locked": "Te veel ongeldige codes: aanmelden is 24 uur geblokkeerd (of tot de beheerder het herstelt)."
-    }
+    },
+    "title": "Aanmelden"
   },
   "notifications": {
     "title": "Meldingen",
@@ -168,5 +170,16 @@
     "still1": "Controleer of de pc aanstaat (niet in slaapstand) en met internet verbonden is.",
     "still2": "Na een update van Fabric moet ook de agent worden bijgewerkt. Ga in PowerShell naar de Fabric-map op de pc en voer uit:",
     "close": "Begrepen"
+  },
+  "footer": {
+    "version_label": "Versie {{ version }}",
+    "author": "Foxugly",
+    "rights": "Alle rechten voorbehouden"
+  },
+  "userMenu": {
+    "aria": "Gebruikersmenu"
+  },
+  "common": {
+    "skip_to_content": "Naar de inhoud"
   }
 }

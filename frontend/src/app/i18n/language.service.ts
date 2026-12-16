@@ -20,11 +20,13 @@ export class LanguageService {
 
   init(): void {
     this.transloco.setActiveLang(this.active());
+    setDocumentLang(this.active());
   }
 
   set(lang: AppLang): void {
     this.active.set(lang);
     this.transloco.setActiveLang(lang);
+    setDocumentLang(lang);
     try {
       localStorage.setItem(STORAGE_KEY, lang);
     } catch {
@@ -43,5 +45,13 @@ export class LanguageService {
     }
     const nav = (navigator.language || '').slice(0, 2).toLowerCase() as AppLang;
     return AVAILABLE_LANGS.includes(nav) ? nav : DEFAULT_LANG;
+  }
+}
+
+/** `<html lang>` follows the active language (fleet UX rules, 2026-10-17). */
+function setDocumentLang(lang: AppLang): void {
+  const root = globalThis.document?.documentElement;
+  if (root !== undefined) {
+    root.lang = lang;
   }
 }
