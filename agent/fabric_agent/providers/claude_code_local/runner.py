@@ -6,7 +6,7 @@ import json
 import os
 import sys
 import tempfile
-from collections.abc import AsyncGenerator, Callable, Iterator
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -35,6 +35,15 @@ class ClaudeCodeCliError(RuntimeError):
 
 
 ProcessObserver = Callable[[asyncio.subprocess.Process], None]
+
+#: Seconds this turn has spent blocked on a human approval so far, including a
+#: wait still in progress. That time does not count against the turn's cap.
+PausedSeconds = Callable[[], float]
+
+#: Kinds of `activity` progress events: Claude started a tool, or a thinking
+#: block. They carry no tool input, only the tool name.
+ACTIVITY_TOOL = "tool"
+ACTIVITY_THINKING = "thinking"
 
 
 @dataclass(slots=True, frozen=True)
@@ -69,12 +78,15 @@ class ClaudeCodeExecutionRequest:
     prompt: str
     session_id: str | None = None
     working_directory: Path | None = None
-    timeout_seconds: int = 1200
+    #: Caps the turn's active time (approval waits excluded). Silence is not
+    #: a reason to stop: a long tool call or long thinking streams nothing.
+    timeout_seconds: int = 3600
     permission_mode: str | None = None
     model: str | None = None
     allowed_tools: tuple[str, ...] = field(default_factory=tuple)
     disallowed_tools: tuple[str, ...] = field(default_factory=tuple)
     permission_prompt: PermissionPrompt | None = None
+    paused_seconds: PausedSeconds | None = field(default=None, compare=False)
 
 
 @dataclass(slots=True, frozen=True)
@@ -86,9 +98,10 @@ class ClaudeCodeExecutionResult:
 
 @dataclass(slots=True, frozen=True)
 class StreamDeltaEvent:
+    """A piece of the answer. Deltas only: the server rebuilds the text."""
+
     sequence: int
     delta: str
-    snapshot: str
     event: str = "message.delta"
 
     def to_progress_event(self) -> dict[str, Any]:
@@ -96,11 +109,29 @@ class StreamDeltaEvent:
             "event": self.event,
             "sequence": self.sequence,
             "delta": self.delta,
-            "snapshot": self.snapshot,
         }
 
 
-StreamChunk = StreamDeltaEvent | ClaudeCodeExecutionResult
+@dataclass(slots=True, frozen=True)
+class StreamActivityEvent:
+    """What Claude is busy with while no text flows (never answer text)."""
+
+    sequence: int
+    kind: str
+    name: str = ""
+
+    def to_progress_event(self) -> dict[str, Any]:
+        event: dict[str, Any] = {
+            "event": "activity",
+            "sequence": self.sequence,
+            "kind": self.kind,
+        }
+        if self.name:
+            event["name"] = self.name
+        return event
+
+
+StreamChunk = StreamDeltaEvent | StreamActivityEvent | ClaudeCodeExecutionResult
 
 
 def is_batch_launcher(path: Path) -> bool:
@@ -130,14 +161,12 @@ class ClaudeCodeCliRunner:
             if on_start is not None:
                 on_start(process)
 
+            clock = _TurnClock(request)
             try:
-                stdout, stderr = await asyncio.wait_for(
-                    process.communicate(),
-                    timeout=request.timeout_seconds,
-                )
+                stdout, stderr = await clock.run(process.communicate())
             except TimeoutError as exc:
                 await _terminate(process)
-                raise ClaudeCodeCliError("Claude Code CLI timed out") from exc
+                raise clock.cap_error() from exc
 
         if process.returncode != 0:
             raise ClaudeCodeCliError(
@@ -190,14 +219,13 @@ class ClaudeCodeCliRunner:
         # stderr must be drained concurrently: a full stderr pipe blocks the CLI
         # and would deadlock a stdout-only reader.
         stderr_task = asyncio.create_task(process.stderr.read())
-        deadline = asyncio.get_running_loop().time() + request.timeout_seconds
-        snapshot = ""
+        clock = _TurnClock(request)
         sequence = 0
         result_payload: dict[str, Any] | None = None
 
         try:
             while True:
-                line = await _read_line(process.stdout, deadline)
+                line = await _read_line(process.stdout, clock)
                 if line is None:
                     break
                 event = _decode_stream_line(line)
@@ -208,20 +236,20 @@ class ClaudeCodeCliRunner:
                     result_payload = event
                     continue
 
-                for delta, kind in _extract_progress(event):
-                    snapshot += delta
+                activity = _extract_activity(event)
+                if activity is not None:
                     sequence += 1
-                    yield StreamDeltaEvent(
-                        sequence=sequence,
-                        delta=delta,
-                        snapshot=snapshot,
-                        event=kind,
-                    )
+                    kind, name = activity
+                    yield StreamActivityEvent(sequence=sequence, kind=kind, name=name)
 
-            returncode = await _await_with_deadline(process.wait(), deadline)
+                for delta, kind in _extract_progress(event):
+                    sequence += 1
+                    yield StreamDeltaEvent(sequence=sequence, delta=delta, event=kind)
+
+            returncode = await clock.run(process.wait())
             stderr_output = (await stderr_task).decode("utf-8", errors="replace")
         except TimeoutError as exc:
-            raise ClaudeCodeCliError("Claude Code CLI streaming timed out") from exc
+            raise clock.cap_error() from exc
         finally:
             stderr_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -349,21 +377,61 @@ def _mcp_config_file(prompt: PermissionPrompt | None) -> Iterator[Path | None]:
             path.unlink()
 
 
-async def _read_line(reader: asyncio.StreamReader, deadline: float) -> bytes | None:
-    remaining = max(0.1, deadline - asyncio.get_running_loop().time())
+class _TurnClock:
+    """The turn's cap, on active time: approval waits are not counted.
+
+    A single deadline fixed at spawn also counted the time a human took to
+    answer a permission request. The remaining budget is recomputed whenever
+    it seems spent, so a wait that happened meanwhile pushes the end back.
+    """
+
+    def __init__(self, request: ClaudeCodeExecutionRequest) -> None:
+        self._loop = asyncio.get_running_loop()
+        self._started = self._loop.time()
+        self._timeout = request.timeout_seconds
+        self._paused = request.paused_seconds
+
+    def remaining(self) -> float:
+        paused = self._paused() if self._paused is not None else 0.0
+        return self._started + self._timeout + paused - self._loop.time()
+
+    async def run[T](self, awaitable: Awaitable[T]) -> T:
+        """Await `awaitable`, raising TimeoutError once the cap is spent."""
+        task = asyncio.ensure_future(awaitable)
+        try:
+            while True:
+                remaining = self.remaining()
+                if remaining <= 0:
+                    raise TimeoutError
+                done, _ = await asyncio.wait({task}, timeout=remaining)
+                if done:
+                    return task.result()
+        finally:
+            if not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+
+    def cap_error(self) -> ClaudeCodeCliError:
+        label = _cap_label(self._timeout)
+        return ClaudeCodeCliError(f"Tour arrêté après {label} (limite)")
+
+
+def _cap_label(seconds: int) -> str:
+    if seconds >= 60 and seconds % 60 == 0:
+        return f"{seconds // 60} min"
+    return f"{seconds} s"
+
+
+async def _read_line(reader: asyncio.StreamReader, clock: _TurnClock) -> bytes | None:
     try:
-        raw_line = await asyncio.wait_for(reader.readline(), timeout=remaining)
+        raw_line = await clock.run(reader.readline())
     except ValueError as exc:
         # A single JSON line exceeded STREAM_LINE_LIMIT.
         raise ClaudeCodeCliError(
             "Claude Code CLI emitted a stream line above the supported size limit"
         ) from exc
     return raw_line or None
-
-
-async def _await_with_deadline(awaitable: Any, deadline: float) -> Any:
-    remaining = max(0.1, deadline - asyncio.get_running_loop().time())
-    return await asyncio.wait_for(awaitable, timeout=remaining)
 
 
 async def _terminate(process: asyncio.subprocess.Process) -> None:
@@ -412,6 +480,9 @@ def _extract_session_id(payload: dict[str, Any]) -> str | None:
     return session_id if isinstance(session_id, str) else None
 
 
+_ACTIVITY_NAME_MAX_CHARS = 64
+
+
 def _extract_progress(event: dict[str, Any]) -> list[tuple[str, str]]:
     """Turn one stream-json event into renderable (delta, event_type) pairs."""
     if event.get("type") == "stream_event":
@@ -423,6 +494,27 @@ def _extract_progress(event: dict[str, Any]) -> list[tuple[str, str]]:
             for summary in _extract_tool_use_summaries(event)
         ]
     return []
+
+
+def _extract_activity(event: dict[str, Any]) -> tuple[str, str] | None:
+    """A tool or thinking block starting: its kind and tool name, no input."""
+    event_payload = event.get("event")
+    if not isinstance(event_payload, dict):
+        return None
+    if event_payload.get("type") != "content_block_start":
+        return None
+    block = event_payload.get("content_block")
+    if not isinstance(block, dict):
+        return None
+    if block.get("type") in {"tool_use", "server_tool_use"}:
+        name = block.get("name")
+        return (
+            ACTIVITY_TOOL,
+            name[:_ACTIVITY_NAME_MAX_CHARS] if isinstance(name, str) else "",
+        )
+    if block.get("type") in {"thinking", "redacted_thinking"}:
+        return (ACTIVITY_THINKING, "")
+    return None
 
 
 def _extract_text_delta(event: dict[str, Any]) -> str:

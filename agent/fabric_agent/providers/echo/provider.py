@@ -31,14 +31,11 @@ class EchoProvider(Provider):
     ) -> AsyncGenerator[dict[str, Any], None]:
         text = str(payload.get("text", ""))
         rendered = f"Echo: {text}"
-        buffer = ""
         for index, token in enumerate(rendered.split(" "), start=1):
             delta = token if index == 1 else f" {token}"
-            buffer += delta
             await asyncio.sleep(0.05)
             yield {
                 "event": "message.delta",
                 "sequence": index,
                 "delta": delta,
-                "snapshot": buffer,
             }

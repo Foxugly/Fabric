@@ -18,6 +18,7 @@ from fabric_agent.providers.claude_code_local.runner import (
     ClaudeCodeCliRunner,
     ClaudeCodeExecutionRequest,
     ClaudeCodeExecutionResult,
+    PausedSeconds,
     PermissionPrompt,
     StreamChunk,
 )
@@ -25,8 +26,8 @@ from fabric_agent.providers.claude_code_local.runner import (
 COMMAND_ID_KEY = "_fabric_command_id"
 TIMEOUT_KEY = "_fabric_timeout_seconds"
 #: Only a fallback: Fabric always sends the command's own `timeout_seconds`
-#: (1200 s for a Claude turn, set by the server and the web terminal).
-DEFAULT_TIMEOUT_SECONDS = 1200
+#: (3600 s for a Claude turn, set by the server and the web terminal).
+DEFAULT_TIMEOUT_SECONDS = 3600
 MAX_TIMEOUT_SECONDS = 3600
 
 
@@ -54,7 +55,7 @@ class ClaudeCodeMessageExecutor:
                 on_start=lambda process: self._track(command_id, process),
             )
         finally:
-            self._running.pop(command_id, None)
+            self._finish(command_id)
 
     async def stream(
         self,
@@ -70,7 +71,7 @@ class ClaudeCodeMessageExecutor:
             ):
                 yield chunk
         finally:
-            self._running.pop(command_id, None)
+            self._finish(command_id)
 
     async def cancel(self, payload: dict[str, Any]) -> None:
         process = self._running.pop(_command_id(payload), None)
@@ -83,6 +84,11 @@ class ClaudeCodeMessageExecutor:
 
     def _track(self, command_id: str, process: asyncio.subprocess.Process) -> None:
         self._running[command_id] = process
+
+    def _finish(self, command_id: str) -> None:
+        self._running.pop(command_id, None)
+        if self._permission_gateway is not None:
+            self._permission_gateway.forget(command_id)
 
     def _runner(self) -> ClaudeCodeCliRunner:
         installation = self._installation_probe.probe()
@@ -115,7 +121,16 @@ class ClaudeCodeMessageExecutor:
                 payload.get("disallowed_tools"), "disallowed_tools"
             ),
             permission_prompt=self._permission_prompt(payload),
+            paused_seconds=self._paused_seconds(payload),
         )
+
+    def _paused_seconds(self, payload: dict[str, Any]) -> PausedSeconds | None:
+        """Time this command spent waiting on approvals, off the turn's cap."""
+        gateway = self._permission_gateway
+        if gateway is None:
+            return None
+        command_id = _command_id(payload)
+        return lambda: gateway.paused_seconds(command_id)
 
     def _permission_prompt(self, payload: dict[str, Any]) -> PermissionPrompt | None:
         """Wire the approval bridge unless the caller opted out.

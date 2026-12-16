@@ -267,7 +267,9 @@ class AgentWebSocketClient:
         )
 
         try:
-            last_snapshot = ""
+            # The answer so far, rebuilt from the deltas: the fallback `text`
+            # if the provider's result has none. Never sent with each frame.
+            answer = ""
             # `aclosing` finalises the provider generator if this task is
             # cancelled or the socket dies mid-stream, so session locks and
             # child processes are always released.
@@ -275,17 +277,28 @@ class AgentWebSocketClient:
                 self._dispatcher.stream(provider_name, action, parameters)
             ) as progress_events:
                 async for progress in progress_events:
-                    last_snapshot = str(progress.get("snapshot", last_snapshot))
+                    delta = progress.get("delta")
+                    if isinstance(delta, str):
+                        answer += delta
                     await self._send_message(
                         websocket,
                         "command.progress",
                         correlation_id,
-                        {"command_id": command_id, **progress},
+                        {
+                            "command_id": command_id,
+                            **{
+                                key: value
+                                for key, value in progress.items()
+                                if key != "snapshot"
+                            },
+                        },
                     )
 
+            # Streaming providers cache their final result while streaming, so
+            # this returns it without running the command a second time.
             result = await self._dispatcher.execute(provider_name, action, parameters)
-            if "text" not in result and last_snapshot:
-                result["text"] = last_snapshot
+            if "text" not in result and answer:
+                result["text"] = answer
 
             await self._send_message(
                 websocket,

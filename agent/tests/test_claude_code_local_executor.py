@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any, Protocol
 
 import pytest
 
+from fabric_agent.permissions import PermissionGateway
 from fabric_agent.providers.claude_code_local.detector import ClaudeCodeInstallation
 from fabric_agent.providers.claude_code_local.executor import (
     ClaudeCodeMessageExecutor,
@@ -61,8 +63,8 @@ class FakeMessageExecutor(ClaudeCodeMessageExecutor):
         payload: dict[str, Any],
     ) -> AsyncGenerator[StreamChunk, None]:
         request = self._build_request(payload)
-        yield StreamDeltaEvent(sequence=1, delta="Hello", snapshot="Hello")
-        yield StreamDeltaEvent(sequence=2, delta=" world", snapshot="Hello world")
+        yield StreamDeltaEvent(sequence=1, delta="Hello")
+        yield StreamDeltaEvent(sequence=2, delta=" world")
         yield ClaudeCodeExecutionResult(
             text="Hello world",
             session_id=request.session_id or "session-123",
@@ -143,15 +145,40 @@ def test_message_executor_maps_claude_cli_options() -> None:
     assert request.timeout_seconds == 900
 
 
-def test_message_executor_defaults_to_a_20_minute_turn() -> None:
+def test_message_executor_defaults_to_a_60_minute_turn() -> None:
     executor = ClaudeCodeMessageExecutor(
         installation_probe=StubInstallationProbe(Path("C:/Tools/claude.exe"))
     )
 
     request = executor._build_request({"text": "ship it"})
 
-    assert request.timeout_seconds == 1200
-    assert ClaudeCodeExecutionRequest(prompt="x").timeout_seconds == 1200
+    assert request.timeout_seconds == 3600
+    assert ClaudeCodeExecutionRequest(prompt="x").timeout_seconds == 3600
+
+
+@pytest.mark.asyncio
+async def test_the_turn_clock_pauses_on_this_commands_approvals() -> None:
+    gateway = PermissionGateway()
+    await gateway.start()
+    try:
+        executor = ClaudeCodeMessageExecutor(
+            installation_probe=StubInstallationProbe(Path("C:/Tools/claude.exe")),
+            permission_gateway=gateway,
+        )
+        request = executor._build_request(
+            {"text": "ship it", "_fabric_command_id": "cmd-1"}
+        )
+        assert request.paused_seconds is not None
+        assert request.paused_seconds() == 0
+
+        gateway._pause_started("cmd-1")
+        gateway._pause_started("other")
+        await asyncio.sleep(0.05)
+        gateway._pause_ended("cmd-1")
+
+        assert 0.04 < request.paused_seconds() < 1
+    finally:
+        await gateway.stop()
 
 
 def test_build_result_payload_sanitizes_metadata() -> None:
