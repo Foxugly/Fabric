@@ -26,6 +26,7 @@ from apps.commands.serializers import (
     PermissionRequestSerializer,
 )
 from apps.commands.services import reap_stale_commands
+from apps.conversations.services import sync_message_for_command_failed
 
 
 class CommandViewSet(viewsets.GenericViewSet[Command]):
@@ -160,11 +161,23 @@ class CommandViewSet(viewsets.GenericViewSet[Command]):
             publish_command_updated(command)
             return response.Response(CommandSerializer(command).data)
 
-        if command.status in {
+        in_flight = command.status in {
             CommandStatus.DISPATCHED,
             CommandStatus.RUNNING,
             CommandStatus.WAITING_USER_ACTION,
-        }:
+        }
+        if in_flight and not command.agent.active_channel:
+            # The agent is away: a cancel sent now would be lost. End the turn
+            # here; the agent's next hello gets it cancelled on the PC.
+            command.status = CommandStatus.CANCELLED
+            command.error = "Command cancelled"
+            command.finished_at = timezone.now()
+            command.save(update_fields=["status", "error", "finished_at", "updated_at"])
+            sync_message_for_command_failed(command)
+            publish_command_updated(command)
+            return response.Response(CommandSerializer(command).data)
+
+        if in_flight:
             dispatch_command_cancel(command)
             return response.Response(
                 {"id": str(command.id), "status": command.status},

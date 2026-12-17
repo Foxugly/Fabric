@@ -32,7 +32,6 @@ from apps.commands.models import (
     PermissionRequest,
 )
 from apps.commands.notifications import (
-    notify_agent_offline,
     notify_command_finished,
     notify_permission_request,
 )
@@ -42,6 +41,11 @@ from apps.commands.output_cap import (
     cap_strings,
     cap_text,
     output_max_chars,
+)
+from apps.commands.services import (
+    IN_FLIGHT_STATUSES,
+    fail_in_flight_commands,
+    resume_commands,
 )
 from apps.conversations.services import (
     sync_message_for_command_completed,
@@ -74,6 +78,9 @@ _ACTIVE_STATUSES = {
 }
 
 _MAX_SEQUENCE = 2_147_483_647
+
+#: Turns an agent may say it still runs when it reconnects.
+_MAX_RESUMING = 100
 
 #: A progress event saying what Claude is doing (a tool, thinking) while no
 #: text flows. Relayed to the chat, never counted nor appended as answer text.
@@ -125,6 +132,13 @@ def _payload_error(message_type: str, payload: dict[str, Any]) -> str | None:
             and _optional(payload, "operating_system", str)
         ):
             return "version and operating_system must be strings"
+        resuming = payload.get("resuming", [])
+        if (
+            not isinstance(resuming, list)
+            or len(resuming) > _MAX_RESUMING
+            or not all(_is_uuid(item) for item in resuming)
+        ):
+            return f"resuming must be a list of at most {_MAX_RESUMING} command ids"
     elif message_type == "provider.capabilities":
         capabilities = payload.get("capabilities", [])
         if not isinstance(capabilities, list) or not all(
@@ -204,6 +218,8 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
     agent: Agent | None = None
     #: Hash of the token this socket authenticated with: a rotation changes it.
     token_hash: str = ""
+    #: Turns in flight when this socket took over: the hello settles them.
+    _in_flight_at_connect: frozenset[str] = frozenset()
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -339,6 +355,19 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
             ):
                 await self.close(code=4401)
                 return
+            resuming = envelope.payload.get("resuming")
+            ended = await sync_to_async(self._settle_turns_in_flight)(
+                None if resuming is None else frozenset(map(str, resuming))
+            )
+            # Failed, cancelled or unknown here: the agent must stop them, or
+            # they would run on the PC with nobody to report to.
+            for command_id in sorted(ended):
+                await self.send_json(
+                    build_message(
+                        message_type="command.cancel",
+                        payload={"command_id": command_id},
+                    )
+                )
             await sync_to_async(dispatch_pending_commands)(self.agent)
             return
 
@@ -396,14 +425,41 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
         have noticed the old socket is dead yet, and refusing would lock the
         legitimate agent out until a TCP timeout. A thief racing the real agent
         gains nothing durable either way — revoking or rotating the token closes
-        every socket. Commands in flight on the previous socket are orphaned:
-        nothing will report on them again, so they fail now rather than after
-        this socket has been handed new work.
+        every socket. Commands in flight on the previous socket are settled by
+        this socket's hello (`_settle_turns_in_flight`), before it is handed new
+        work.
         """
         if self.agent is None:
             return
         Agent.objects.filter(id=self.agent.id).update(active_channel=self.channel_name)
-        self._fail_in_flight_commands(Agent.objects.get(id=self.agent.id))
+        # Only these are settled by the hello: a turn dispatched to this socket
+        # after it connected is never mistaken for one lost in the drop.
+        self._in_flight_at_connect = frozenset(
+            str(command_id)
+            for command_id in Command.objects.filter(
+                agent_id=self.agent.id, status__in=IN_FLIGHT_STATUSES
+            ).values_list("id", flat=True)
+        )
+
+    def _settle_turns_in_flight(
+        self, resuming: frozenset[str] | None
+    ) -> frozenset[str]:
+        """On hello: keep the turns the agent still runs, fail the others.
+
+        `resuming` is None for an agent too old to send the list: it cancelled
+        everything when its socket dropped, so every turn in flight fails.
+
+        Returns the turns the agent says it runs that the server has ended.
+        """
+        if self.agent is None:
+            return frozenset()
+        agent = Agent.objects.get(id=self.agent.id)
+        lost_in_drop = self._in_flight_at_connect
+        keep = (resuming or frozenset()) & lost_in_drop
+        fail_in_flight_commands(agent, keep=keep, among=lost_in_drop)
+        resume_commands(agent, keep)
+        Agent.objects.filter(id=agent.id).update(disconnected_at=None)
+        return (resuming or frozenset()) - keep
 
     def _mark_offline(self) -> None:
         if self.agent is None:
@@ -415,35 +471,15 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
         ).update(active_channel="")
         if not released:
             return
+        Agent.objects.filter(id=self.agent.id).update(disconnected_at=timezone.now())
         agent = Agent.objects.get(id=self.agent.id)
         agent.mark_offline()
-        self._fail_in_flight_commands(agent)
+        if agent.status == AgentStatus.DISABLED:
+            # Revoked: it will not come back to resume anything.
+            fail_in_flight_commands(agent)
+        # Otherwise its turns wait for the reconnect grace: see
+        # `_settle_turns_in_flight` and `reap_stale_commands`.
         publish_agent_updated(agent)
-
-    @staticmethod
-    def _fail_in_flight_commands(agent: Agent) -> None:
-        """Nothing will ever report on these again: don't leave them running."""
-        in_flight = list(
-            Command.objects.filter(
-                agent=agent,
-                status__in=[
-                    CommandStatus.DISPATCHED,
-                    CommandStatus.RUNNING,
-                    CommandStatus.WAITING_USER_ACTION,
-                ],
-            )
-        )
-        for command in in_flight:
-            command.status = CommandStatus.FAILED
-            command.error = "Agent disconnected before the command completed"
-            command.finished_at = timezone.now()
-            command.save(
-                update_fields=["status", "error", "finished_at", "updated_at"]
-            )
-            sync_message_for_command_failed(command)
-            publish_command_updated(command)
-        if in_flight:
-            notify_agent_offline(agent, len(in_flight))
 
     def _touch_agent(self) -> bool:
         """Refresh the agent's activity; False when this socket lost its right."""

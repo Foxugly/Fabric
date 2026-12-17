@@ -286,3 +286,144 @@ async def test_progress_carries_deltas_only_and_text_falls_back_on_them() -> Non
     assert completed == [
         {"command_id": "cmd-1", "result": {"session_id": "s1", "text": "Hello"}}
     ]
+
+
+# --- A turn survives a short disconnect (PC asleep, server restart) ---------
+
+
+CORR = "00000000-0000-4000-8000-000000000001"
+
+
+class FakeSocket:
+    def __init__(self) -> None:
+        self.sent: list[dict[str, Any]] = []
+
+    async def send(self, raw: str) -> None:
+        import json
+
+        self.sent.append(json.loads(raw))
+
+
+def _offline_client(grace: int = 300) -> AgentWebSocketClient:
+    return AgentWebSocketClient(
+        AgentConfig(
+            server_ws_url="ws://example.invalid/ws/v1/agent/",
+            agent_id=CORR,
+            agent_token="token-1",
+            reconnect_grace_seconds=grace,
+        ),
+        cast(ProviderRegistry, FakeRegistry()),
+        cast(CommandDispatcher, FailingDispatcher()),
+    )
+
+
+def _progress(command_id: str, sequence: int) -> dict[str, Any]:
+    return {"command_id": command_id, "event": "message.delta",
+            "sequence": sequence, "delta": "x"}
+
+
+@pytest.mark.asyncio
+async def test_what_a_turn_says_while_offline_is_sent_after_the_reconnect() -> None:
+    client = _offline_client()
+    await client._send_message(None, "command.progress", CORR, _progress("cmd-1", 1))
+    await client._send_message(None, "command.completed", CORR,
+                               {"command_id": "cmd-1", "result": {}})
+
+    socket = FakeSocket()
+    await client._resume_on(cast(ClientConnection, socket))
+
+    assert [m["type"] for m in socket.sent] == ["command.progress", "command.completed"]
+    assert client._websocket is cast(ClientConnection, socket)
+    # Once flushed, the next message goes straight out.
+    await client._send_message(None, "command.progress", CORR, _progress("cmd-2", 1))
+    assert socket.sent[-1]["payload"]["command_id"] == "cmd-2"
+
+
+@pytest.mark.asyncio
+async def test_hello_names_the_turns_running_or_waiting_to_report() -> None:
+    client = _offline_client()
+    running = asyncio.create_task(asyncio.sleep(60))
+    client._active_commands["cmd-a"] = client_module.ActiveCommand(
+        "echo", "echo.message.send", {}, CORR, running)
+    await client._send_message(None, "command.completed", CORR,
+                               {"command_id": "cmd-b", "result": {}})
+
+    socket = FakeSocket()
+    await client._send_hello(cast(ClientConnection, socket))
+
+    assert socket.sent[0]["payload"]["resuming"] == ["cmd-a", "cmd-b"]
+    running.cancel()
+
+
+@pytest.mark.asyncio
+async def test_a_full_outbox_drops_progress_first_never_the_outcome(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(client_module, "OUTBOX_MAX_MESSAGES", 3)
+    client = _offline_client()
+    await client._send_message(None, "command.started", CORR, {"command_id": "cmd-1"})
+    for sequence in range(1, 5):
+        await client._send_message(None, "command.progress", CORR,
+                                   _progress("cmd-1", sequence))
+    await client._send_message(None, "command.completed", CORR,
+                               {"command_id": "cmd-1", "result": {}})
+
+    kept = [(m["type"], m["payload"].get("sequence")) for m in client._outbox]
+    assert kept == [("command.started", None), ("command.progress", 4),
+                    ("command.completed", None)]
+
+
+@pytest.mark.asyncio
+async def test_a_dropped_socket_cancels_turns_only_after_the_grace() -> None:
+    client = _offline_client(grace=1)
+    kept = asyncio.create_task(asyncio.sleep(60))
+    client._active_commands["cmd-1"] = client_module.ActiveCommand(
+        "echo", "echo.message.send", {}, CORR, kept)
+
+    client._connection_lost()
+    await asyncio.sleep(0.2)
+    assert not kept.cancelled()
+
+    # Back in time: nothing is cancelled.
+    await client._resume_on(cast(ClientConnection, FakeSocket()))
+    await asyncio.sleep(1.1)
+    assert not kept.cancelled()
+
+    # Gone for longer than the grace: the turn stops.
+    client._connection_lost()
+    await asyncio.sleep(1.2)
+    assert kept.cancelled()
+
+
+@pytest.mark.asyncio
+async def test_a_full_outbox_without_progress_keeps_every_outcome(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(client_module, "OUTBOX_MAX_MESSAGES", 2)
+    client = _offline_client()
+    for name in ("cmd-1", "cmd-2", "cmd-3"):
+        await client._send_message(None, "command.completed", CORR,
+                                   {"command_id": name, "result": {}})
+    assert [m["payload"]["command_id"] for m in client._outbox] == [
+        "cmd-1", "cmd-2", "cmd-3"]
+
+
+def test_the_outbox_fits_under_the_server_rate_limit() -> None:
+    # Server: FABRIC_AGENT_MAX_MESSAGES_PER_MINUTE = 3000, hello included.
+    assert client_module.OUTBOX_MAX_MESSAGES <= 2000
+
+
+class BrokenSocket(FakeSocket):
+    async def send(self, raw: str) -> None:
+        raise ConnectionError("dropped mid-flush")
+
+
+@pytest.mark.asyncio
+async def test_a_flush_cut_short_keeps_the_unsent_message() -> None:
+    client = _offline_client()
+    await client._send_message(None, "command.completed", CORR,
+                               {"command_id": "cmd-1", "result": {}})
+    with pytest.raises(ConnectionError):
+        await client._resume_on(cast(ClientConnection, BrokenSocket()))
+    assert [m["type"] for m in client._outbox] == ["command.completed"]
+    assert client._websocket is None
