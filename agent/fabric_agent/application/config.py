@@ -27,6 +27,10 @@ class AgentConfig:
     network_recovery_cooldown_seconds: int = 300
     network_recovery_adapter_name: str | None = None
     allow_insecure_transport: bool = False
+    #: A turn keeps running this long after the socket to Fabric dropped (PC
+    #: asleep, server restarted); what it says meanwhile is sent on reconnect.
+    #: Matches the server's FABRIC_AGENT_RECONNECT_GRACE_SECONDS.
+    reconnect_grace_seconds: int = 300
 
     @classmethod
     def from_env(cls) -> AgentConfig:
@@ -57,6 +61,9 @@ class AgentConfig:
                 "FABRIC_NETWORK_RECOVERY_ADAPTER_NAME"
             ),
             allow_insecure_transport=allow_insecure,
+            reconnect_grace_seconds=int(
+                os.environ.get("FABRIC_AGENT_RECONNECT_GRACE_SECONDS", "300")
+            ),
         )
 
 
