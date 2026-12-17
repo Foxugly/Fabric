@@ -393,3 +393,37 @@ async def test_a_dropped_socket_cancels_turns_only_after_the_grace() -> None:
     client._connection_lost()
     await asyncio.sleep(1.2)
     assert kept.cancelled()
+
+
+@pytest.mark.asyncio
+async def test_a_full_outbox_without_progress_keeps_every_outcome(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(client_module, "OUTBOX_MAX_MESSAGES", 2)
+    client = _offline_client()
+    for name in ("cmd-1", "cmd-2", "cmd-3"):
+        await client._send_message(None, "command.completed", CORR,
+                                   {"command_id": name, "result": {}})
+    assert [m["payload"]["command_id"] for m in client._outbox] == [
+        "cmd-1", "cmd-2", "cmd-3"]
+
+
+def test_the_outbox_fits_under_the_server_rate_limit() -> None:
+    # Server: FABRIC_AGENT_MAX_MESSAGES_PER_MINUTE = 3000, hello included.
+    assert client_module.OUTBOX_MAX_MESSAGES <= 2000
+
+
+class BrokenSocket(FakeSocket):
+    async def send(self, raw: str) -> None:
+        raise ConnectionError("dropped mid-flush")
+
+
+@pytest.mark.asyncio
+async def test_a_flush_cut_short_keeps_the_unsent_message() -> None:
+    client = _offline_client()
+    await client._send_message(None, "command.completed", CORR,
+                               {"command_id": "cmd-1", "result": {}})
+    with pytest.raises(ConnectionError):
+        await client._resume_on(cast(ClientConnection, BrokenSocket()))
+    assert [m["type"] for m in client._outbox] == ["command.completed"]
+    assert client._websocket is None

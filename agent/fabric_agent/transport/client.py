@@ -48,9 +48,10 @@ class CommandCancelledError(RuntimeError):
 
 LOGGER = logging.getLogger(__name__)
 
-#: Messages kept while Fabric is unreachable. Past it, the oldest progress
-#: frame goes first: a turn's start and outcome are never dropped.
-OUTBOX_MAX_MESSAGES = 5000
+#: Progress kept while Fabric is unreachable: past it the oldest progress frame
+#: goes. A turn's start and outcome are never dropped. Well under the server's
+#: 3000 messages a minute, or the flush on reconnect would get the socket closed.
+OUTBOX_MAX_MESSAGES = 1500
 
 #: Turns named in a hello, at most (the server's limit).
 MAX_RESUMING = 100
@@ -142,8 +143,14 @@ class AgentWebSocketClient:
         turn still talking meanwhile queues behind and order is kept.
         """
         while self._outbox:
-            await websocket.send(_json_dumps(self._outbox[0]))
-            self._outbox.popleft()
+            # Taken off before the await: a turn queueing meanwhile can never
+            # evict the message being sent.
+            message = self._outbox.popleft()
+            try:
+                await websocket.send(_json_dumps(message))
+            except BaseException:
+                self._outbox.appendleft(message)
+                raise
         self._websocket = websocket
         if self._orphan_timer is not None:
             self._orphan_timer.cancel()
@@ -187,10 +194,10 @@ class AgentWebSocketClient:
     def _queue(self, message: dict[str, Any]) -> None:
         if len(self._outbox) >= OUTBOX_MAX_MESSAGES:
             progress = next(
-                (m for m in self._outbox if m["type"] == "command.progress"),
-                self._outbox[0],
+                (m for m in self._outbox if m["type"] == "command.progress"), None
             )
-            self._outbox.remove(progress)
+            if progress is not None:
+                self._outbox.remove(progress)
         self._outbox.append(message)
 
     async def _send_hello(self, websocket: ClientConnection) -> None:

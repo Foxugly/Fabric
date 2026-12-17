@@ -225,3 +225,49 @@ async def test_a_revoked_agent_still_fails_its_turns_at_once() -> None:
 
     command = await _status_after(command, CommandStatus.FAILED)
     assert command.status == CommandStatus.FAILED
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db(transaction=True)
+async def test_a_turn_the_server_ended_is_cancelled_on_the_agent() -> None:
+    agent, token, command = await _agent_with_command(CommandStatus.FAILED)
+    unknown = str(uuid4())
+    communicator = await _connect(token)
+    await _hello(communicator, agent, resuming=[str(command.id), unknown])
+
+    cancelled = set()
+    for _ in range(2):
+        message = await communicator.receive_json_from()
+        assert message["type"] == "command.cancel"
+        cancelled.add(message["payload"]["command_id"])
+    assert cancelled == {str(command.id), unknown}
+    await communicator.disconnect()
+
+
+@pytest.mark.django_db
+def test_cancelling_while_the_agent_is_away_ends_the_turn_at_once() -> None:
+    from django.contrib.auth import get_user_model
+    from rest_framework.test import APIClient
+
+    user = get_user_model().objects.create_user(username="away", password="pw-away-1")
+    agent = Agent.objects.create(
+        name="away", owner=user, disconnected_at=timezone.now()
+    )
+    command = Command.objects.create(
+        agent=agent,
+        requested_by=user,
+        provider="claude_code_local",
+        action="claude_code_local.message.send",
+        payload={"text": "hi"},
+        status=CommandStatus.RUNNING,
+        started_at=timezone.now(),
+        timeout_seconds=3600,
+    )
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.post(f"/api/v1/commands/{command.id}/cancel/", {}, format="json")
+
+    assert response.status_code == 200
+    command.refresh_from_db()
+    assert command.status == CommandStatus.CANCELLED

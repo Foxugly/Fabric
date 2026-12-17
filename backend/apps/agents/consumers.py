@@ -356,9 +356,18 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
                 await self.close(code=4401)
                 return
             resuming = envelope.payload.get("resuming")
-            await sync_to_async(self._settle_turns_in_flight)(
+            ended = await sync_to_async(self._settle_turns_in_flight)(
                 None if resuming is None else frozenset(map(str, resuming))
             )
+            # Failed, cancelled or unknown here: the agent must stop them, or
+            # they would run on the PC with nobody to report to.
+            for command_id in sorted(ended):
+                await self.send_json(
+                    build_message(
+                        message_type="command.cancel",
+                        payload={"command_id": command_id},
+                    )
+                )
             await sync_to_async(dispatch_pending_commands)(self.agent)
             return
 
@@ -432,20 +441,25 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
             ).values_list("id", flat=True)
         )
 
-    def _settle_turns_in_flight(self, resuming: frozenset[str] | None) -> None:
+    def _settle_turns_in_flight(
+        self, resuming: frozenset[str] | None
+    ) -> frozenset[str]:
         """On hello: keep the turns the agent still runs, fail the others.
 
         `resuming` is None for an agent too old to send the list: it cancelled
         everything when its socket dropped, so every turn in flight fails.
+
+        Returns the turns the agent says it runs that the server has ended.
         """
         if self.agent is None:
-            return
+            return frozenset()
         agent = Agent.objects.get(id=self.agent.id)
         lost_in_drop = self._in_flight_at_connect
         keep = (resuming or frozenset()) & lost_in_drop
         fail_in_flight_commands(agent, keep=keep, among=lost_in_drop)
         resume_commands(agent, keep)
         Agent.objects.filter(id=agent.id).update(disconnected_at=None)
+        return (resuming or frozenset()) - keep
 
     def _mark_offline(self) -> None:
         if self.agent is None:
