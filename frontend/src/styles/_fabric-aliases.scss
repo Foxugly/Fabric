@@ -1,0 +1,96 @@
+// =============================================================================
+// Fabric-specific colour names, mapped onto the fleet tokens (_tokens.scss).
+//
+// The chat view, the notifications panel and the dialogs were written against
+// these names. They now derive from the fleet palette (emerald accent, slate
+// neutrals), so the whole UI follows the fleet look and its .dark-mode switch
+// without rewriting every component. The fleet names (--accent, --surface,
+// --surface-2, --border, --muted, --danger, --success) are NOT redefined here.
+// New code uses the fleet names directly.
+// =============================================================================
+
+:root {
+  color-scheme: light;
+
+  --bg: var(--surface); // dialogs, panels
+  --bg-deep: var(--surface-2); // page background
+  --text: var(--ink);
+  --text-soft: var(--ink);
+  --text-strong: var(--ink);
+  --muted-2: var(--muted);
+  --faint: #94a3b8;
+  --border-strong: #cbd5e1;
+  --border-2: #cbd5e1;
+  --code-bg: #f1f5f9;
+  --pre-bg: #f8fafc;
+
+  --accent-border: var(--accent-strong);
+  --on-accent: var(--accent-contrast);
+  --on-secondary: var(--ink);
+  --link: var(--accent-strong);
+  --selected: var(--accent-soft);
+
+  --danger-text: #b91c1c;
+  --danger-bg: var(--danger-soft);
+  --danger-border: #fca5a5;
+  --danger-on: #7f1d1d;
+  --danger-border-2: #991b1b;
+  --success-border: #047857;
+  --warn-text: var(--warn);
+
+  --dot-ok: #16a34a;
+  --dot-warn: #d97706;
+  --dot-bad: #dc2626;
+  --dot-idle: #64748b;
+
+  // PowerShell output blocks
+  --shell-bg: #f8fafc;
+  --shell-border: #cbd5e1;
+  --shell-text: #1f2328;
+
+  // Claude permission requests
+  --perm-bg: #fff8e6;
+  --perm-border: #d4a72c;
+  --perm-title: #6b4400;
+  --perm-text: #5c4a1e;
+
+  --help-bg: var(--surface);
+  --scrim: rgba(15, 23, 42, 0.35);
+  --shadow: rgba(15, 23, 42, 0.18);
+}
+
+.dark-mode {
+  color-scheme: dark;
+
+  --faint: #475569;
+  --border-strong: #475569;
+  --border-2: #475569;
+  --code-bg: #0b1220;
+  --pre-bg: #020617;
+
+  --link: var(--chrome-accent);
+  --selected: #064e3b;
+
+  --danger-text: #fca5a5;
+  --danger-bg: #3a1d1d;
+  --danger-border: #c53030;
+  --danger-on: #ffd7d7;
+  --danger-border-2: #dd3333;
+  --warn-text: #fbbf24;
+
+  --dot-ok: #22c55e;
+  --dot-warn: #f59e0b;
+  --dot-bad: #ef4444;
+
+  --shell-bg: #1a1f26;
+  --shell-border: #2f3742;
+  --shell-text: #d4d9e0;
+
+  --perm-bg: #2b2410;
+  --perm-border: #b78a2b;
+  --perm-title: #ffd98a;
+  --perm-text: #d8c9a4;
+
+  --scrim: rgba(0, 0, 0, 0.6);
+  --shadow: rgba(0, 0, 0, 0.5);
+}

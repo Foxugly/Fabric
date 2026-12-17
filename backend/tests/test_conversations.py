@@ -200,14 +200,14 @@ def _send_message(client: APIClient, agent: Agent, provider: str) -> Command:
 
 
 @pytest.mark.django_db
-def test_claude_turn_bypasses_permissions_with_a_20_minute_timeout(
+def test_claude_turn_bypasses_permissions_with_a_60_minute_cap(
     authenticated_api_client: APIClient, api_user: Any
 ) -> None:
     agent = Agent.objects.create(name="agent", owner=api_user)
 
     command = _send_message(authenticated_api_client, agent, "claude_code_local")
 
-    assert command.timeout_seconds == 1200
+    assert command.timeout_seconds == 3600
     assert command.payload["permission_mode"] == "bypassPermissions"
     assert command.payload["text"] == "Bonjour"
 
@@ -221,7 +221,7 @@ def test_echo_turn_carries_no_permission_mode(
     command = _send_message(authenticated_api_client, agent, "echo")
 
     assert "permission_mode" not in command.payload
-    assert command.timeout_seconds == 1200
+    assert command.timeout_seconds == 3600
 
 
 def _conversation(client: APIClient, agent: Agent, **extra: Any) -> dict[str, Any]:

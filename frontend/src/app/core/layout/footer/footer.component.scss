@@ -1,0 +1,109 @@
+.footer {
+  border-top: 1px solid var(--border);
+  background: var(--surface-2); // #f8fafc en clair, adapté en .dark-mode via les tokens
+}
+
+.footer__inner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.85rem;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 0.5rem var(--content-pad);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.footer__brand {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.footer__spacer {
+  flex: 1;
+}
+
+.footer__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.footer__sep {
+  opacity: 0.5;
+}
+
+.footer__link {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.footer__brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+
+  &:hover {
+    text-decoration: none;
+    opacity: 0.85;
+  }
+}
+
+.footer__brand-name {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.footer__logo {
+  height: 1.1rem;
+  width: auto;
+  vertical-align: middle;
+
+  // Le logo (mark monochrome) reste lisible en thème sombre.
+  :host-context(.dark-mode) & {
+    filter: brightness(0) invert(1);
+    opacity: 0.9;
+  }
+}
+
+/* Phones: the chat needs the height. The brand (already in the top bar) and
+   the tagline go, so the footer stays one line. */
+@media (max-width: 640px) {
+  .footer__brand,
+  .footer__tagline,
+  .footer__spacer {
+    display: none;
+  }
+
+  .footer__inner {
+    justify-content: center;
+  }
+
+  /* Narrowest phones: wrap between segments, never inside one. */
+  .footer__meta {
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: 0.45rem;
+
+    > span {
+      white-space: nowrap;
+    }
+  }
+}
+
+/* Touch target of at least 44 px on a phone or tablet ($bp-lg). */
+@media (max-width: 1024px) {
+  .footer__inner {
+    padding-block: 0;
+  }
+
+  .footer__brand-link {
+    min-height: 44px;
+  }
+}

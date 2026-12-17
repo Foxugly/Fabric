@@ -1,0 +1,102 @@
+:host {
+  display: block;
+  position: relative;
+  z-index: 100;
+}
+
+.topbar {
+  background:
+    linear-gradient(90deg, rgba(56, 189, 248, 0.12), rgba(16, 185, 129, 0.1)),
+    linear-gradient(135deg, rgba(8, 47, 73, 0.98), rgba(15, 23, 42, 0.98));
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+  color: var(--chrome-ink);
+}
+
+.topbar__inner {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0 0.85rem;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  min-height: 60px;
+  padding: 0.4rem var(--content-pad);
+}
+
+.topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: inherit;
+}
+
+.topbar__brand-icon {
+  font-size: 1.4rem;
+  color: var(--accent);
+}
+
+.topbar__brand-name {
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.topbar__nav {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.topbar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* Theme toggle: same borderless rounded box as the language and user triggers. */
+.topbar__icon-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.25rem;
+  min-width: 2.5rem;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: rgba(248, 250, 252, 0.82);
+  font-size: 1rem;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
+
+  &:hover {
+    color: var(--chrome-ink-strong);
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Phones: the brand keeps its icon only, so the status and actions fit. */
+@media (max-width: 640px) {
+  .topbar__brand-name {
+    display: none;
+  }
+}
+
+/* Touch target of at least 44 px on a phone or tablet ($bp-lg). */
+@media (max-width: 1024px) {
+  .topbar__icon-btn {
+    height: 44px;
+    min-width: 44px;
+  }
+}

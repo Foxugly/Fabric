@@ -102,7 +102,15 @@ export class MarkdownPipe implements PipeTransform {
                   }
                 }
               }
-              @if (entry.state === 'running' && entry.text.length === 0) {
+              @if (entry.state === 'running' && entry.activity) {
+                <p class="msg__activity" role="status">
+                  @if (entry.activity.kind === 'tool') {
+                    {{ 'chat.activity.tool' | transloco: { name: entry.activity.name } }}
+                  } @else {
+                    {{ 'chat.thinking' | transloco }}
+                  }
+                </p>
+              } @else if (entry.state === 'running' && entry.text.length === 0) {
                 <p class="msg__thinking" role="status">{{ 'chat.thinking' | transloco }}</p>
               }
               @if (entry.state === 'failed') {
@@ -357,6 +365,7 @@ export class MarkdownPipe implements PipeTransform {
     }
 
     .msg__thinking,
+    .msg__activity,
     .msg__muted {
       color: var(--muted-2);
       font-style: italic;
@@ -491,7 +500,9 @@ export class MarkdownPipe implements PipeTransform {
       display: flex;
       gap: 10px;
       align-items: flex-end;
-      padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+      /* The home bar inset is the shell's (app.component.scss): the footer, not
+         this box, sits at the bottom of the screen. */
+      padding: 12px 18px;
       border-top: 1px solid var(--border);
       background: var(--bg-deep);
     }
@@ -538,6 +549,38 @@ export class MarkdownPipe implements PipeTransform {
     .chat-input__actions button:disabled {
       opacity: 0.55;
       cursor: default;
+    }
+
+    /* Phone and tablet (same breakpoint as the session bar, $bp-lg). */
+    @media (max-width: 1024px) {
+      .chat-log {
+        padding: 12px;
+      }
+
+      .chat-input {
+        padding-left: 12px;
+        padding-right: 12px;
+      }
+
+      /* « Copier »: a touch target of at least 44 px. */
+      .link-button {
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 8px;
+      }
+
+      .code__bar {
+        padding: 0 0 0 10px;
+      }
+
+      /* PowerShell output keeps its columns: it scrolls inside its block, like
+         a code block, instead of wrapping a table letter by letter. */
+      .shell__output,
+      .shell__stderr {
+        white-space: pre;
+        overflow-wrap: normal;
+        overflow-x: auto;
+      }
     }
   `],
 })

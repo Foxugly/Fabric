@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
 import json
 import logging
@@ -13,6 +14,7 @@ from uuid import uuid4
 
 from shared.protocol import build_message, parse_message
 from websockets.asyncio.client import ClientConnection, connect
+from websockets.exceptions import ConnectionClosed
 
 from fabric_agent.application.config import (
     AgentConfig,
@@ -46,6 +48,14 @@ class CommandCancelledError(RuntimeError):
 
 LOGGER = logging.getLogger(__name__)
 
+#: Progress kept while Fabric is unreachable: past it the oldest progress frame
+#: goes. A turn's start and outcome are never dropped. Well under the server's
+#: 3000 messages a minute, or the flush on reconnect would get the socket closed.
+OUTBOX_MAX_MESSAGES = 1500
+
+#: Turns named in a hello, at most (the server's limit).
+MAX_RESUMING = 100
+
 __all__ = ["AgentWebSocketClient", "InsecureTransportError"]
 
 
@@ -66,6 +76,9 @@ class AgentWebSocketClient:
         self._permission_gateway = permission_gateway
         self._active_commands: dict[str, ActiveCommand] = {}
         self._websocket: ClientConnection | None = None
+        #: What turns said while the socket was down, in order.
+        self._outbox: collections.deque[dict[str, Any]] = collections.deque()
+        self._orphan_timer: asyncio.Task[None] | None = None
         if permission_gateway is not None:
             permission_gateway.set_handler(self._publish_permission_request)
 
@@ -98,9 +111,9 @@ class AgentWebSocketClient:
             additional_headers=headers,
             ssl=_ssl_context(self._config.server_ws_url),
         ) as websocket:
-            self._websocket = websocket
             await self._send_hello(websocket)
             await self._send_capabilities(websocket)
+            await self._resume_on(websocket)
             heartbeat_task = asyncio.create_task(self._heartbeat_loop(websocket))
             watchdog_task = asyncio.create_task(
                 ConnectivityWatchdog(self._config).monitor(websocket)
@@ -115,20 +128,77 @@ class AgentWebSocketClient:
                         message.correlation_id,
                     )
             finally:
-                self._websocket = None
-                if self._permission_gateway is not None:
-                    # Nobody can answer a pending approval once Fabric is gone.
-                    self._permission_gateway.fail_pending(
-                        "Connection to Fabric was lost before you answered"
-                    )
+                self._connection_lost()
                 heartbeat_task.cancel()
                 watchdog_task.cancel()
-                for active_command in self._active_commands.values():
-                    active_command.task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await heartbeat_task
                 with contextlib.suppress(asyncio.CancelledError):
                     await watchdog_task
+
+    async def _resume_on(self, websocket: ClientConnection) -> None:
+        """Send what turns said while offline, then go live on this socket.
+
+        The socket becomes the live one only once the outbox is empty, so a
+        turn still talking meanwhile queues behind and order is kept.
+        """
+        while self._outbox:
+            # Taken off before the await: a turn queueing meanwhile can never
+            # evict the message being sent.
+            message = self._outbox.popleft()
+            try:
+                await websocket.send(_json_dumps(message))
+            except BaseException:
+                self._outbox.appendleft(message)
+                raise
+        self._websocket = websocket
+        if self._orphan_timer is not None:
+            self._orphan_timer.cancel()
+            self._orphan_timer = None
+
+    def _connection_lost(self) -> None:
+        """The socket dropped: turns keep running for the reconnect grace."""
+        self._websocket = None
+        if self._permission_gateway is not None:
+            # Nobody can answer a pending approval once Fabric is gone.
+            self._permission_gateway.fail_pending(
+                "Connection to Fabric was lost before you answered"
+            )
+        if self._orphan_timer is None and self._active_commands:
+            self._orphan_timer = asyncio.create_task(self._cancel_orphans())
+
+    async def _cancel_orphans(self) -> None:
+        await asyncio.sleep(self._config.reconnect_grace_seconds)
+        LOGGER.warning(
+            "Fabric unreachable for %ss: stopping %s turn(s)",
+            self._config.reconnect_grace_seconds,
+            len(self._active_commands),
+        )
+        self._orphan_timer = None
+        for command_id in list(self._active_commands):
+            try:
+                await self._cancel_active_command({"command_id": command_id})
+            except Exception:
+                # One provider failing to stop must not spare the others.
+                LOGGER.exception("Could not stop turn %s", command_id)
+
+    def _resuming(self) -> list[str]:
+        """Turns the server must keep: still running, or with news queued."""
+        queued = {
+            str(message["payload"].get("command_id"))
+            for message in self._outbox
+            if message["payload"].get("command_id")
+        }
+        return sorted(set(self._active_commands) | queued)[:MAX_RESUMING]
+
+    def _queue(self, message: dict[str, Any]) -> None:
+        if len(self._outbox) >= OUTBOX_MAX_MESSAGES:
+            progress = next(
+                (m for m in self._outbox if m["type"] == "command.progress"), None
+            )
+            if progress is not None:
+                self._outbox.remove(progress)
+        self._outbox.append(message)
 
     async def _send_hello(self, websocket: ClientConnection) -> None:
         await websocket.send(
@@ -139,6 +209,7 @@ class AgentWebSocketClient:
                     payload={
                         "version": agent_version(),
                         "operating_system": platform.platform(),
+                        "resuming": self._resuming(),
                     },
                 )
             )
@@ -267,7 +338,9 @@ class AgentWebSocketClient:
         )
 
         try:
-            last_snapshot = ""
+            # The answer so far, rebuilt from the deltas: the fallback `text`
+            # if the provider's result has none. Never sent with each frame.
+            answer = ""
             # `aclosing` finalises the provider generator if this task is
             # cancelled or the socket dies mid-stream, so session locks and
             # child processes are always released.
@@ -275,17 +348,28 @@ class AgentWebSocketClient:
                 self._dispatcher.stream(provider_name, action, parameters)
             ) as progress_events:
                 async for progress in progress_events:
-                    last_snapshot = str(progress.get("snapshot", last_snapshot))
+                    delta = progress.get("delta")
+                    if isinstance(delta, str):
+                        answer += delta
                     await self._send_message(
                         websocket,
                         "command.progress",
                         correlation_id,
-                        {"command_id": command_id, **progress},
+                        {
+                            "command_id": command_id,
+                            **{
+                                key: value
+                                for key, value in progress.items()
+                                if key != "snapshot"
+                            },
+                        },
                     )
 
+            # Streaming providers cache their final result while streaming, so
+            # this returns it without running the command a second time.
             result = await self._dispatcher.execute(provider_name, action, parameters)
-            if "text" not in result and last_snapshot:
-                result["text"] = last_snapshot
+            if "text" not in result and answer:
+                result["text"] = answer
 
             await self._send_message(
                 websocket,
@@ -347,11 +431,16 @@ class AgentWebSocketClient:
             request.tool_name,
             request.command_id,
         )
-        await self._send_message(
-            websocket,
-            "session.action_required",
-            request.command_id or str(uuid4()),
-            request.to_payload(),
+        # Sent live or not at all: a queued question nobody sees would block
+        # the turn, while an error here lets the gateway deny it at once.
+        await websocket.send(
+            _json_dumps(
+                build_message(
+                    message_type="session.action_required",
+                    correlation_id=request.command_id or str(uuid4()),
+                    payload=request.to_payload(),
+                )
+            )
         )
 
     def _resolve_permission_request(self, payload: dict[str, Any]) -> None:
@@ -405,20 +494,29 @@ class AgentWebSocketClient:
 
     async def _send_message(
         self,
-        websocket: ClientConnection,
+        websocket: ClientConnection | None,
         message_type: str,
         correlation_id: str,
         payload: dict[str, Any],
     ) -> None:
-        await websocket.send(
-            _json_dumps(
-                build_message(
-                    message_type=message_type,
-                    correlation_id=correlation_id,
-                    payload=payload,
-                )
-            )
+        """Send on the live socket, or queue until the next reconnect.
+
+        `websocket` is the socket the caller started on; it may have dropped
+        since, so the live one is used instead.
+        """
+        message = build_message(
+            message_type=message_type,
+            correlation_id=correlation_id,
+            payload=payload,
         )
+        live = self._websocket
+        if live is not None:
+            try:
+                await live.send(_json_dumps(message))
+                return
+            except ConnectionClosed:
+                LOGGER.info("Socket closed: %s queued for the reconnect", message_type)
+        self._queue(message)
 
 
 def _handshake(config: AgentConfig) -> tuple[str, dict[str, str]]:

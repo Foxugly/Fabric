@@ -11,7 +11,7 @@
     "test:ci": "ng test --watch=false"
   },
   "dependencies": {
-    "@angular/cdk": "^22.3.3",
+    "@angular/cdk": "^22.3.4",
     "@angular/common": "^22.3.3",
     "@angular/compiler": "^22.3.3",
     "@angular/core": "^22.3.3",
@@ -20,17 +20,18 @@
     "@angular/router": "^22.3.3",
     "@jsverse/transloco": "^8.4.1",
     "@openng/icons": "^1.0.0",
-    "@openng/optimus-ui": "^2.2.1",
-    "@openng/optimus-ui-themes": "^2.2.1",
+    "@openng/optimus-ui": "^2.2.3",
+    "@openng/optimus-ui-themes": "^2.2.3",
     "@sentry/angular": "^11.27.0",
     "rxjs": "^7.8.2",
     "tslib": "^2.9.1",
     "zone.js": "^0.16.4"
   },
   "devDependencies": {
-    "@angular/build": "^22.3.1",
-    "@angular/cli": "^22.3.1",
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
     "@angular/compiler-cli": "^22.3.3",
+    "@types/node": "^26.6.12",
     "jsdom": "^31.3.0",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"

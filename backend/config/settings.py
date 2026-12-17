@@ -352,6 +352,13 @@ FABRIC_COMMAND_OUTPUT_MAX_CHARS = int(
     _env("FABRIC_COMMAND_OUTPUT_MAX_CHARS", "200000")
 )
 
+#: `activity` progress events (Claude started a tool or a thinking block) a
+#: command may store and relay; later ones are dropped. They are not answer
+#: text, so they have their own budget instead of the output one.
+FABRIC_COMMAND_ACTIVITY_MAX_EVENTS = int(
+    _env("FABRIC_COMMAND_ACTIVITY_MAX_EVENTS", "500")
+)
+
 #: Days of command output, events, approvals and messages kept before the daily
 #: purge (`manage.py purge_fabric_history`, systemd fabric-purge.timer).
 FABRIC_RETENTION_DAYS = max(int(_env("FABRIC_RETENTION_DAYS", "30")), 1)
@@ -359,6 +366,11 @@ FABRIC_RETENTION_DAYS = max(int(_env("FABRIC_RETENTION_DAYS", "30")), 1)
 #: A command whose agent never reports back is timed out this long after its own
 #: `timeout_seconds` has elapsed.
 FABRIC_COMMAND_GRACE_SECONDS = int(_env("FABRIC_COMMAND_GRACE_SECONDS", "30"))
+#: A dropped agent socket (PC asleep, daphne restart on deploy) does not end the
+#: turns in flight: the agent has this long to reconnect and resume them.
+FABRIC_AGENT_RECONNECT_GRACE_SECONDS = int(
+    _env("FABRIC_AGENT_RECONNECT_GRACE_SECONDS", "300")
+)
 
 # PushIT notifications — Fabric is meant to be driven while away from the
 # screen, and a turn blocked on an approval is invisible until you look. PushIT

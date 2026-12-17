@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 from typing import Any, cast
 
 import pytest
 from asgiref.sync import sync_to_async
 from channels.testing.websocket import WebsocketCommunicator
+from django.utils import timezone
 from rest_framework.test import APIClient
 from shared.protocol import build_message
 from ws_helpers import agent_headers, events_path
@@ -13,6 +15,7 @@ from ws_helpers import agent_headers, events_path
 from apps.agents.models import Agent
 from apps.agents.services import dispatch_command
 from apps.commands.models import Command, CommandStatus
+from apps.commands.services import reap_stale_commands
 from config.asgi import application
 
 
@@ -667,7 +670,7 @@ async def test_cancel_running_command_marks_it_cancelled() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.django_db(transaction=True)
-async def test_agent_disconnect_fails_in_flight_commands() -> None:
+async def test_agent_disconnect_fails_in_flight_commands_after_the_grace() -> None:
     agent = await Agent.objects.acreate(name="agent")
     token = await sync_to_async(agent.issue_development_token)()
     communicator = WebsocketCommunicator(
@@ -715,13 +718,15 @@ async def test_agent_disconnect_fails_in_flight_commands() -> None:
 
     await communicator.disconnect()
 
-    command: Command | None = None
-    for _ in range(20):
-        command = await Command.objects.aget(id=command_id)
-        if command.status == CommandStatus.FAILED:
-            break
-        await asyncio.sleep(0.05)
+    # The turn waits for the agent to come back (test_agent_reconnect.py)...
+    command = await Command.objects.aget(id=command_id)
+    assert command.status == CommandStatus.DISPATCHED
 
-    assert command is not None
+    # ...and fails once the reconnect grace has passed without it.
+    await Agent.objects.filter(id=agent.id).aupdate(
+        disconnected_at=timezone.now() - timedelta(hours=1)
+    )
+    assert await sync_to_async(reap_stale_commands)() == 1
+    command = await Command.objects.aget(id=command_id)
     assert command.status == CommandStatus.FAILED
     assert "disconnected" in command.error

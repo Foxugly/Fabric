@@ -1,0 +1,16 @@
+{
+  "name": "Fabric",
+  "short_name": "Fabric",
+  "description": "Claude Code et PowerShell sur votre PC, depuis le navigateur",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    { "src": "icons/fabric-192-v1.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/fabric-512-v1.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/fabric-maskable-512-v1.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

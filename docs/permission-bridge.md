@@ -74,16 +74,21 @@ généré au démarrage de l'agent, sinon elle est fermée sans réponse.
 gestionnaire, connexion à Fabric perdue, erreur de publication — la réponse est
 `deny`. Une panne ne doit jamais se traduire par une autorisation.
 
-**Aucun délai côté pont.** Un humain est au bout : c'est le `timeout_seconds`
-du tour qui borne l'attente, et une déconnexion refuse tout ce qui est en
-attente (`fail_pending`).
+**Aucun délai côté pont.** Un humain est au bout : l'attente n'est bornée que
+par une déconnexion, qui refuse tout ce qui est en attente (`fail_pending`), ou
+par une annulation. Elle ne compte pas dans le plafond du tour : la passerelle
+mesure, par commande, le temps passé à attendre une réponse
+(`PermissionGateway.paused_seconds`), et le runner repousse d'autant la fin du
+tour.
 
 ## Limites connues
 
-- Le `timeout_seconds` du tour couvre **à la fois** le travail de Claude et le
-  temps de réflexion humain. Le chat envoie 1200 s ; au-delà, le tour échoue.
-  Côté serveur, `started_at` est réinitialisé à la réponse pour que le reaper ne
-  compte pas l'attente, mais le processus `claude`, lui, garde son échéance.
+- Le `timeout_seconds` du tour (3600 s, 60 min, envoyé par le chat) plafonne le
+  **travail** de Claude : un agent à jour ne compte pas le temps de réflexion
+  humain. Au-delà, le tour échoue avec « Tour arrêté après 60 min (limite) ».
+  Le silence (un long appel d'outil) n'arrête jamais un tour avant ce plafond.
+  Côté serveur, `started_at` est réinitialisé à la réponse : le reaper laisse
+  donc toujours l'agent atteindre son propre plafond le premier.
 - Une commande en `waiting_user_action` n'est jamais expirée par le temps : elle
   se termine par une réponse, une annulation, ou la déconnexion de l'agent.
 - Une seule question à la fois attend une réponse dans le chat. Claude Code

@@ -1,6 +1,7 @@
 {
   "app": {
-    "title": "Fabric"
+    "title": "Fabric",
+    "tagline": "Claude Code e PowerShell sul tuo PC, da remoto"
   },
   "status": {
     "sessionOpen": "sessione aperta",
@@ -62,7 +63,8 @@
       "throttled": "Troppi tentativi. Attendi un minuto e riprova.",
       "failed": "Verifica non riuscita. Riprova.",
       "locked": "Troppi codici non validi: l'accesso è bloccato per 24 ore (o finché l'amministratore non lo reimposta)."
-    }
+    },
+    "title": "Accesso"
   },
   "notifications": {
     "title": "Notifiche",
@@ -92,6 +94,9 @@
     "send": "Invia",
     "stop": "Stop",
     "thinking": "Claude sta pensando…",
+    "activity": {
+      "tool": "Claude sta lavorando: {{name}}…"
+    },
     "failed": "Non riuscito",
     "stopped": "Interrotto",
     "copy": "Copia",
@@ -165,5 +170,16 @@
     "still1": "Verifica che il PC sia acceso (non in sospensione) e connesso a Internet.",
     "still2": "Dopo un aggiornamento di Fabric, va aggiornato anche l'agente. In PowerShell, vai nella cartella Fabric del PC ed esegui:",
     "close": "Ho capito"
+  },
+  "footer": {
+    "version_label": "Versione {{ version }}",
+    "author": "Foxugly",
+    "rights": "Tutti i diritti riservati"
+  },
+  "userMenu": {
+    "aria": "Menu utente"
+  },
+  "common": {
+    "skip_to_content": "Vai al contenuto"
   }
 }

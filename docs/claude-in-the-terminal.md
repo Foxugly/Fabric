@@ -22,18 +22,23 @@ session PowerShell : il passe par son propre provider.
 - Une commande PowerShell s'affiche en bloc gris façon console (`PS> …`).
 - **Entrée** envoie, **Maj+Entrée** passe à la ligne, **↑ / ↓** rappellent les
   messages précédents. **Stop** (ou `Ctrl+C`) arrête le tour en cours.
-- Barre du haut : PC, répertoire de travail (**Parcourir** liste les dossiers
+- Mise en page standard de la flotte (`STANDARD-frontend-layout.md`, comme
+  Fleet) : barre du haut sombre (marque, état du PC au centre, puis
+  affichage clair / sombre, langue, menu utilisateur avec **Notifications** et
+  **Déconnexion**), barre de session, conversation, pied de page.
+- Barre de session : PC, répertoire de travail (**Parcourir** liste les dossiers
   du PC via l'opération structurée `get_child_items`, sans PowerShell brut),
   mode d'autorisation de Claude (libellés en clair), **Historique**,
-  **Nouvelle conversation**, Notifications, affichage clair / sombre (☀ / ☾),
-  langue. Chaque contrôle a une infobulle qui dit à quoi il sert.
+  **Nouvelle conversation** ; repliée derrière **Réglages** sous 1024 px.
+  Chaque contrôle a une infobulle qui dit à quoi il sert.
 - **Affichage clair ou sombre** : le bouton ☀ / ☾ bascule, le choix est gardé
-  dans le `localStorage` (`fabric.theme`) et survit à la déconnexion. Sans choix,
-  Fabric suit le réglage du système (`prefers-color-scheme`). Les couleurs sont
-  des variables CSS (`frontend/src/styles.css`, `:root` = sombre,
-  `:root[data-theme="light"]` = clair) ; aucun composant ne porte de couleur en
-  dur. Le thème est posé dans `main.ts` avant le démarrage d'Angular (la CSP
-  interdit le script inline qui le ferait depuis `index.html`).
+  dans le `localStorage` (`theme`, clé de la flotte ; l'ancienne `fabric.theme`
+  est reprise une fois) et survit à la déconnexion. Sans choix, Fabric suit le
+  réglage du système (`prefers-color-scheme`). Les couleurs sont les jetons de
+  la flotte (`frontend/src/styles/_tokens.scss`, classe `.dark-mode` sur
+  `<html>`), plus les noms propres à Fabric qui en dérivent
+  (`_fabric-aliases.scss`). Le thème est posé dans `main.ts` avant le démarrage
+  d'Angular (la CSP interdit le script inline qui le ferait depuis `index.html`).
 - **Conversation vide** : un encart « Comment ça marche ? » explique quoi
   taper, le `!` PowerShell, le dossier de travail, le mode d'autorisation et
   l'Historique. Il disparaît au premier message.
@@ -160,5 +165,8 @@ n'a aucune cible.
   la question comme réponse ; il suffit de répondre par un nouveau message.
 - Pas de reprise après rechargement **pendant** qu'un tour est en cours côté
   Claude : seul l'état PowerShell est resynchronisé au retour.
-- Le timeout par tour est de 1200 s (20 min), envoyé par le chat et par
-  l'API des conversations ; plafond 3600 s côté agent.
+- Un tour est plafonné à 3600 s (60 min), le maximum de l'agent, envoyé par
+  le chat et par l'API des conversations. Le silence ne l'arrête pas (un long
+  appel d'outil ne produit rien) ; un agent à jour ne compte pas l'attente
+  d'une approbation. Au-delà, le tour échoue avec « Tour arrêté après 60 min
+  (limite) ».

@@ -1,6 +1,7 @@
 {
   "app": {
-    "title": "Fabric"
+    "title": "Fabric",
+    "tagline": "Claude Code et PowerShell sur votre PC, à distance"
   },
   "status": {
     "sessionOpen": "session ouverte",
@@ -15,7 +16,7 @@
   "toolbar": {
     "workingDirectoryPlaceholder": "Répertoire de travail (ex. C:\\Projects\\mon-depot)",
     "notifications": "Notifications",
-    "signOut": "Se déconnecter",
+    "signOut": "Déconnexion",
     "agent": "PC",
     "permissionMode": "Mode d'autorisation de Claude",
     "newConversation": "Nouvelle conversation",
@@ -62,7 +63,8 @@
       "throttled": "Trop de tentatives. Patientez une minute puis réessayez.",
       "failed": "Échec de la vérification. Réessayez.",
       "locked": "Trop de codes invalides : la connexion est verrouillée pendant 24 heures (ou jusqu'à sa réinitialisation par l'administrateur)."
-    }
+    },
+    "title": "Connexion"
   },
   "notifications": {
     "title": "Notifications",
@@ -78,20 +80,23 @@
     "delete": "Supprimer",
     "default": "Par défaut",
     "isDefault": "par défaut",
-    "enabledHint": "Activé — décoche pour couper sans perdre le jeton",
-    "empty": "Aucune cible. Crées-en une avec le jeton apt_… d'une application PushIT.",
-    "intro": "Fabric prévient sur ton téléphone via PushIT — surtout quand Claude attend une réponse.",
+    "enabledHint": "Activé — décochez pour couper sans perdre le jeton",
+    "empty": "Aucune cible. Créez-en une avec le jeton apt_… d'une application PushIT.",
+    "intro": "Fabric vous prévient sur votre téléphone via PushIT — surtout quand Claude attend une réponse.",
     "defaultTargetName": "téléphone"
   },
   "language": {
     "switch": "Changer de langue"
   },
   "chat": {
-    "placeholder": "Écris à Claude… (! = commande PowerShell)",
+    "placeholder": "Écrivez à Claude… (! = commande PowerShell)",
     "reasonPlaceholder": "Raison du refus (facultatif), puis Entrée",
     "send": "Envoyer",
     "stop": "Stop",
     "thinking": "Claude réfléchit…",
+    "activity": {
+      "tool": "Claude travaille : {{name}}…"
+    },
     "failed": "Échec",
     "stopped": "Interrompu",
     "copy": "Copier",
@@ -102,11 +107,11 @@
     "expired": "Sans réponse",
     "help": {
       "title": "Comment ça marche ?",
-      "write": "Écris ta demande dans la case du bas, puis appuie sur Entrée : Claude travaille sur ton PC et répond ici.",
+      "write": "Écrivez votre demande dans la case du bas, puis appuyez sur Entrée : Claude travaille sur votre PC et répond ici.",
       "powershell": "Une ligne qui commence par ! lance une commande PowerShell sur le PC (ex. !dir).",
-      "folder": "Le dossier de travail (en haut, ou sous « Réglages » sur téléphone) est le dossier du PC où Claude travaille : choisis-le avec « Parcourir ».",
-      "mode": "Le mode d'autorisation dit ce que Claude peut faire sans te demander ; « Demander avant chaque action » est le plus prudent.",
-      "history": "Tes anciennes conversations sont dans « Historique »."
+      "folder": "Le dossier de travail (en haut, ou sous « Réglages » sur téléphone) est le dossier du PC où Claude travaille : choisissez-le avec « Parcourir ».",
+      "mode": "Le mode d'autorisation dit ce que Claude peut faire sans vous demander ; « Demander avant chaque action » est le plus prudent.",
+      "history": "Vos anciennes conversations sont dans « Historique »."
     }
   },
   "folders": {
@@ -140,30 +145,41 @@
   "tips": {
     "settings": "Afficher les réglages (dossier, mode, historique…)",
     "agent": "Choisir le PC à piloter",
-    "workingDirectory": "Le dossier du PC dans lequel Claude travaille (ton projet)",
+    "workingDirectory": "Le dossier du PC dans lequel Claude travaille (votre projet)",
     "browse": "Choisir le dossier dans la liste des dossiers du PC",
-    "permissionMode": "Mode d'autorisation : ce que Claude peut faire sans te demander",
-    "history": "Revoir ou rouvrir tes conversations précédentes avec Claude",
+    "permissionMode": "Mode d'autorisation : ce que Claude peut faire sans vous demander",
+    "history": "Revoir ou rouvrir vos conversations précédentes avec Claude",
     "newConversation": "Repartir de zéro : la conversation en cours reste dans l'Historique",
     "closePowerShell": "Fermer la session PowerShell ouverte par les commandes « ! »",
-    "notifications": "Être prévenu sur ton téléphone quand Claude a besoin de toi",
+    "notifications": "Être prévenu sur votre téléphone quand Claude a besoin de vous",
     "signOut": "Se déconnecter de Fabric"
   },
   "agentHelp": {
     "open": "Que faire si le PC est hors ligne ?",
-    "title": "Ton PC est hors ligne",
+    "title": "Votre PC est hors ligne",
     "titleNoAgent": "Aucun PC relié",
     "now": "État actuel :",
-    "noAgent": "Aucun PC n'est encore relié à ton compte : l'agent Fabric doit d'abord être installé sur le PC (voir agent/README.md).",
-    "what": "Fabric parle à Claude à travers un petit programme installé sur ton PC Windows : l'agent. Tant qu'il ne tourne pas, aucun message ne peut partir.",
-    "auto": "Normalement, il démarre tout seul quand tu ouvres ta session Windows (tâche planifiée « Fabric agent »).",
+    "noAgent": "Aucun PC n'est encore relié à votre compte : l'agent Fabric doit d'abord être installé sur le PC (voir agent/README.md).",
+    "what": "Fabric parle à Claude à travers un petit programme installé sur votre PC Windows : l'agent. Tant qu'il ne tourne pas, aucun message ne peut partir.",
+    "auto": "Normalement, il démarre tout seul quand vous ouvrez votre session Windows (tâche planifiée « Fabric agent »).",
     "restartTitle": "Le relancer à la main",
-    "restart1": "Sur le PC, ouvre PowerShell (menu Démarrer, tape « PowerShell »).",
-    "restart2": "Colle cette commande puis appuie sur Entrée :",
-    "restart3": "Attends quelques secondes : le point en haut de l'écran devient vert.",
+    "restart1": "Sur le PC, ouvrez PowerShell (menu Démarrer, tapez « PowerShell »).",
+    "restart2": "Collez cette commande puis appuyez sur Entrée :",
+    "restart3": "Attendez quelques secondes : le point en haut de l'écran devient vert.",
     "stillTitle": "Toujours hors ligne ?",
-    "still1": "Vérifie que le PC est allumé (pas en veille) et connecté à Internet.",
-    "still2": "Après une mise à jour de Fabric, l'agent doit aussi être mis à jour. Dans PowerShell, va dans le dossier Fabric du PC, puis lance :",
+    "still1": "Vérifiez que le PC est allumé (pas en veille) et connecté à Internet.",
+    "still2": "Après une mise à jour de Fabric, l'agent doit aussi être mis à jour. Dans PowerShell, allez dans le dossier Fabric du PC, puis lancez :",
     "close": "J'ai compris"
+  },
+  "footer": {
+    "version_label": "Version {{ version }}",
+    "author": "Foxugly",
+    "rights": "Tous droits réservés"
+  },
+  "userMenu": {
+    "aria": "Menu utilisateur"
+  },
+  "common": {
+    "skip_to_content": "Aller au contenu"
   }
 }

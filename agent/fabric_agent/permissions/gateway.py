@@ -19,6 +19,7 @@ import hashlib
 import json
 import logging
 import secrets
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -102,6 +103,10 @@ class PermissionGateway:
         self._pending: dict[
             str, tuple[PermissionRequest, asyncio.Future[PermissionDecision]]
         ] = {}
+        # Per command: seconds spent waiting on approvals that are over, and
+        # (open waits, start of the current wait) for those still pending.
+        self._paused_total: dict[str, float] = {}
+        self._paused_open: dict[str, tuple[int, float]] = {}
 
     @property
     def token(self) -> str:
@@ -189,6 +194,40 @@ class PermissionGateway:
         future.set_result(decision)
         return True
 
+    def paused_seconds(self, command_id: str) -> float:
+        """How long `command_id` has been blocked on approvals, so far.
+
+        The turn's cap counts Claude's work, not the operator's thinking time.
+        A wait still in progress is included and keeps growing.
+        """
+        total = self._paused_total.get(command_id, 0.0)
+        open_wait = self._paused_open.get(command_id)
+        if open_wait is not None:
+            total += time.monotonic() - open_wait[1]
+        return total
+
+    def forget(self, command_id: str) -> None:
+        """Drop the pause accounting of a finished command."""
+        self._paused_total.pop(command_id, None)
+        self._paused_open.pop(command_id, None)
+
+    def _pause_started(self, command_id: str) -> None:
+        count, since = self._paused_open.get(command_id, (0, time.monotonic()))
+        self._paused_open[command_id] = (count + 1, since)
+
+    def _pause_ended(self, command_id: str) -> None:
+        open_wait = self._paused_open.get(command_id)
+        if open_wait is None:
+            return
+        count, since = open_wait
+        if count > 1:
+            self._paused_open[command_id] = (count - 1, since)
+            return
+        del self._paused_open[command_id]
+        self._paused_total[command_id] = (
+            self._paused_total.get(command_id, 0.0) + time.monotonic() - since
+        )
+
     def fail_pending(self, reason: str) -> None:
         """Deny everything still waiting, e.g. when the socket to Fabric drops."""
         for request_id, (_, future) in list(self._pending.items()):
@@ -248,21 +287,27 @@ class PermissionGateway:
         loop = asyncio.get_running_loop()
         future: asyncio.Future[PermissionDecision] = loop.create_future()
         self._pending[request.request_id] = (request, future)
+        # The turn's clock stops while a human decides (see `paused_seconds`).
+        self._pause_started(request.command_id)
         try:
-            await self._handler(request)
-        except Exception as exc:
-            self._pending.pop(request.request_id, None)
-            return PermissionDecision(
-                allowed=False,
-                message=f"Fabric could not ask for approval: {exc}",
-            )
+            try:
+                await self._handler(request)
+            except Exception as exc:
+                self._pending.pop(request.request_id, None)
+                return PermissionDecision(
+                    allowed=False,
+                    message=f"Fabric could not ask for approval: {exc}",
+                )
 
-        # No timeout here on purpose: the turn's own `timeout_seconds` bounds the
-        # wait, and a dropped connection resolves everything via `fail_pending`.
-        try:
-            return await future
+            # No timeout here on purpose: a human is at the other end, the
+            # wait does not count against the turn's cap, and a dropped
+            # connection resolves everything via `fail_pending`.
+            try:
+                return await future
+            finally:
+                self._pending.pop(request.request_id, None)
         finally:
-            self._pending.pop(request.request_id, None)
+            self._pause_ended(request.command_id)
 
 
 def _parse_request(message: dict[str, Any]) -> PermissionRequest:

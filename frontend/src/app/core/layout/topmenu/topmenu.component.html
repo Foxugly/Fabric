@@ -1,0 +1,31 @@
+<header class="topbar">
+  <div class="topbar__inner">
+    <span class="topbar__brand">
+      <i class="pi pi-desktop topbar__brand-icon" aria-hidden="true"></i>
+      <span class="topbar__brand-name">{{ 'app.title' | transloco }}</span>
+    </span>
+
+    <!-- Centre zone: Fabric has a single screen, so no nav links. The signed-in
+         shell projects the PC status here instead. -->
+    <div class="topbar__nav">
+      <ng-content select="[slot=status]" />
+    </div>
+
+    <div class="topbar__actions">
+      <button
+        type="button"
+        class="topbar__icon-btn"
+        (click)="theme.toggle()"
+        [pTooltip]="themeLabel() | transloco"
+        [attr.aria-label]="themeLabel() | transloco"
+      >
+        <i [class]="theme.theme() === 'dark' ? 'pi pi-sun' : 'pi pi-moon'" aria-hidden="true"></i>
+      </button>
+      <app-language-switcher />
+      <!-- Public mode = the sign-in screen: a « Se connecter » link would be redundant. -->
+      @if (mode() === 'authenticated') {
+        <app-user-menu [username]="username()" (notifications)="notifications.emit()" (logout)="logout.emit()" />
+      }
+    </div>
+  </div>
+</header>

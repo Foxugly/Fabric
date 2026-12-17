@@ -47,6 +47,10 @@ class Agent(models.Model):
     #: over (and closes the previous socket); a socket that no longer holds it
     #: is closed on its next message and must not mark the agent offline.
     active_channel = models.CharField(max_length=255, blank=True, editable=False)
+    #: When the live socket dropped. Turns in flight survive a short drop: the
+    #: agent has `FABRIC_AGENT_RECONNECT_GRACE_SECONDS` to come back and resume
+    #: them. Cleared on reconnect.
+    disconnected_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

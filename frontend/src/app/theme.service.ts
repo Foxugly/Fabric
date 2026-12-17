@@ -2,11 +2,15 @@ import { Injectable, signal } from '@angular/core';
 
 export type Theme = 'dark' | 'light';
 
-export const THEME_STORAGE_KEY = 'fabric.theme';
+/** Fleet-wide key (STANDARD-frontend-layout.md §4). */
+export const THEME_STORAGE_KEY = 'theme';
+/** Fabric's key before it followed the fleet standard: read once, then dropped. */
+export const LEGACY_THEME_STORAGE_KEY = 'fabric.theme';
 
 /**
- * Light / dark display. The colours themselves are CSS variables in
- * styles.css; this only sets `<html data-theme>`.
+ * Light / dark display (fleet standard §4). The colours themselves are CSS
+ * variables (src/styles/); this only toggles `.dark-mode` on `<html>`, the
+ * selector Optimus UI is configured with in main.ts.
  *
  * An explicit choice is kept in localStorage (it survives a sign-out: it is a
  * display preference, not data). Without one, the OS setting
@@ -49,12 +53,23 @@ export class ThemeService {
   }
 }
 
+/**
+ * Phone status bar colour (installed app, `<meta name="theme-color">`): the top
+ * bar's colour in each theme. The fleet top bar is dark chrome (`--chrome-bg`,
+ * src/styles/_tokens.scss) in both themes, so both are the same; kept per theme
+ * so a theme-dependent bar only has to change this table. index.html and the
+ * web manifest start on the dark one.
+ */
+export const THEME_COLORS: Record<Theme, string> = { dark: '#0f172a', light: '#0f172a' };
+
 /** Sets the theme on <html>. Exported for main.ts (before bootstrap). */
 export function applyTheme(theme: Theme = readInitialTheme()): void {
-  const root = globalThis.document?.documentElement;
+  const doc = globalThis.document;
+  const root = doc?.documentElement;
   if (root !== undefined) {
-    root.dataset['theme'] = theme;
+    root.classList.toggle('dark-mode', theme === 'dark');
   }
+  doc?.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLORS[theme]);
 }
 
 export function readInitialTheme(): Theme {
@@ -63,7 +78,16 @@ export function readInitialTheme(): Theme {
 
 function readStoredTheme(): Theme | null {
   try {
-    const stored = globalThis.localStorage.getItem(THEME_STORAGE_KEY);
+    const storage = globalThis.localStorage;
+    let stored = storage.getItem(THEME_STORAGE_KEY);
+    const legacy = storage.getItem(LEGACY_THEME_STORAGE_KEY);
+    if (legacy !== null) {
+      storage.removeItem(LEGACY_THEME_STORAGE_KEY);
+      if (stored === null && (legacy === 'dark' || legacy === 'light')) {
+        storage.setItem(THEME_STORAGE_KEY, legacy);
+        stored = legacy;
+      }
+    }
     return stored === 'dark' || stored === 'light' ? stored : null;
   } catch {
     return null;
