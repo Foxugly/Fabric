@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
@@ -76,10 +77,14 @@ class ConnectivityWatchdog:
                 pong_waiter,
                 timeout=max(1, self._config.connectivity_check_seconds - 1),
             )
-            await asyncio.wait_for(
+            _, writer = await asyncio.wait_for(
                 asyncio.open_connection(self._endpoint.host, self._endpoint.port),
                 timeout=3,
             )
+            # Close the probe: it runs every few seconds, an open one would pile up.
+            writer.close()
+            with contextlib.suppress(OSError, TimeoutError):
+                await asyncio.wait_for(writer.wait_closed(), timeout=3)
             return True
         except Exception:
             return False

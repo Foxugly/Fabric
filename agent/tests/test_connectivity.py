@@ -35,6 +35,46 @@ class FailingWatchdog(ConnectivityWatchdog):
         return False
 
 
+class FakeWriter:
+    def __init__(self) -> None:
+        self.closed = False
+        self.waited = False
+
+    def close(self) -> None:
+        self.closed = True
+
+    async def wait_closed(self) -> None:
+        self.waited = True
+
+
+@pytest.mark.asyncio
+async def test_connectivity_check_closes_its_tcp_probe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The probe runs every few seconds: a connection left open each time piles up.
+    writer = FakeWriter()
+
+    async def fake_open_connection(host: str, port: int) -> tuple[object, FakeWriter]:
+        return object(), writer
+
+    monkeypatch.setattr(
+        "fabric_agent.transport.connectivity.asyncio.open_connection",
+        fake_open_connection,
+    )
+    watchdog = ConnectivityWatchdog(
+        AgentConfig(
+            server_ws_url="ws://127.0.0.1:8000/ws/v1/agent/",
+            agent_id="agent",
+            agent_token="token",
+            connectivity_check_seconds=2,
+        )
+    )
+
+    assert await watchdog._check(FakeWebSocket()) is True  # type: ignore[arg-type]
+    assert writer.closed is True
+    assert writer.waited is True
+
+
 @pytest.mark.asyncio
 async def test_connectivity_watchdog_closes_websocket_after_threshold() -> None:
     websocket = FakeWebSocket()
