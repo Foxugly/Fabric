@@ -251,33 +251,12 @@ sudo -u postgres psql -d fabric -c 'ALTER SCHEMA public OWNER TO fabric'
 
 ## 6. Sur la box — bootstrap unique
 
-Le pipeline suppose que le dépôt existe déjà (§3.11 gotcha 5).
+`deploy/box-setup.sh`, une fois, en root : utilisateur `fabric` (sans sudo, OPERATIONS.md §3.31),
+dossiers `/srv/fabric`, clone et venv. Le premier déploiement installe ensuite les unités et le
+vhost depuis le miroir git de root, puis démarre le site. Pour que tout reparte au redémarrage :
 
 ```bash
-sudo -u django git clone https://github.com/Foxugly/Fabric.git \
-  /var/www/django_websites/Fabric
-sudo git config --global --add safe.directory /var/www/django_websites/Fabric
-sudo -u django /usr/bin/python3.14 -m venv /var/www/django_websites/Fabric/backend/.venv  # deadsnakes, pas le python3 système (3.12)
-
-# Unités + sudoers : root, hors-bande, depuis le blob git (jamais depuis l'arbre)
-cd /var/www/django_websites/Fabric
-sudo git show origin/main:deploy/fetch-env-from-ssm.sh | sudo tee /usr/local/sbin/fabric-env-fetch.sh >/dev/null
-sudo chown root:root /usr/local/sbin/fabric-env-fetch.sh
-sudo chmod 0755 /usr/local/sbin/fabric-env-fetch.sh
-sudo git show origin/main:deploy/systemd/fabric-env-fetch.service | sudo tee /etc/systemd/system/fabric-env-fetch.service >/dev/null
-sudo git show origin/main:deploy/systemd/fabric-asgi.service | sudo tee /etc/systemd/system/fabric-asgi.service >/dev/null
-sudo git show origin/main:deploy/systemd/fabric-purge.service | sudo tee /etc/systemd/system/fabric-purge.service >/dev/null
-sudo git show origin/main:deploy/systemd/fabric-purge.timer | sudo tee /etc/systemd/system/fabric-purge.timer >/dev/null
-sudo git show origin/main:deploy/sudoers/fabric-deploy | sudo tee /etc/sudoers.d/fabric-deploy >/dev/null
-sudo chown root:root /etc/sudoers.d/fabric-deploy
-sudo chmod 0440 /etc/sudoers.d/fabric-deploy
-sudo visudo -c
-
-sudo systemctl daemon-reload
-sudo systemctl enable --now fabric-env-fetch
-sudo head -c 40 /run/fabric/.env   # doit montrer des variables, pas une erreur
-sudo systemctl enable fabric-asgi
-sudo systemctl enable --now fabric-purge.timer   # purge quotidienne (FABRIC_RETENTION_DAYS, défaut 30)
+sudo systemctl enable fabric-env-fetch
 ```
 
 Python : `backend/.venv` tourne sur `/usr/bin/python3.14` (deadsnakes). À chaque
@@ -325,13 +304,13 @@ mot-clé `"status": "ok"`.
 
 ```bash
 curl -s https://fabric.foxugly.com/health/            # 200 + status ok
-sudo find /var/www/django_websites/Fabric ! -type l \( -perm /020 -o -perm /004 \) | head
-sudo -l -U django | grep -i fabric
+sudo find /srv/fabric/Fabric ! -type l \( -perm /020 -o -perm /004 \) | head
+sudo -l -U fabric
 sudo ss -ltnp | grep 8008
 ```
 
 La première ligne doit renvoyer `{"status": "ok", …}`, la deuxième **rien**, la
-troisième uniquement les grants `fabric-*`, la quatrième daphne.
+troisième « not allowed to run sudo », la quatrième daphne.
 
 ---
 

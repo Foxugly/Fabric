@@ -5,16 +5,17 @@ After=network.target fabric-env-fetch.service redis-server.service postgresql.se
 Requires=fabric-env-fetch.service
 
 [Service]
-User=django
-Group=www-data
+User=fabric
+Group=fabric
 UMask=0027
-WorkingDirectory=/var/www/django_websites/Fabric/backend
+WorkingDirectory=/srv/fabric/Fabric/backend
+Environment=STATIC_ROOT=/srv/fabric/static
 EnvironmentFile=/run/fabric/.env
 # Daphne (not gunicorn): Channels needs an ASGI server. Binds localhost:8008
 # (§3.4); nginx proxies HTTP and upgrades /ws/ to it.
 # Agents hold a long-lived outbound WebSocket, so daphne's idle timeout must not
 # cut them off — the agent's own heartbeat is every 10s.
-ExecStart=/var/www/django_websites/Fabric/backend/.venv/bin/daphne \
+ExecStart=/srv/fabric/Fabric/backend/.venv/bin/daphne \
     -b 127.0.0.1 -p 8008 \
     --application-close-timeout 10 \
     --websocket_timeout -1 \

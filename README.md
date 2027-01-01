@@ -131,7 +131,7 @@ par IP, `Cache-Control: no-store`. Même valeur côté Fleet : `/fleet/prod/FLEE
 fabric/
 ├── agent/      agent Windows (Python) — tourne sur le PC
 ├── backend/    Django + Channels (daphne, unité fabric-asgi)
-├── deploy/     unités systemd, nginx, sudoers, scripts SSM
+├── deploy/     unités systemd, nginx, préparation de la box, scripts SSM
 ├── docs/
 ├── frontend/   SPA Angular (Optimus UI)
 ├── scripts/
