@@ -3,13 +3,19 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+LEFTOVERS = (
+    "/var/www/django_websites",
+    "sudo -u django",
+    "User=django\n",
+    "django:www-data",
+)
 
 
 def test_nothing_runs_as_django():
     for path in [*(ROOT / "deploy").rglob("*"), ROOT / ".github/workflows/deploy.yml"]:
         if path.is_file():
             text = path.read_text(encoding="utf-8")
-            for left in ("/var/www/django_websites", "sudo -u django", "User=django\n", "django:www-data"):
+            for left in LEFTOVERS:
                 assert left not in text, (path.name, left)
 
 
