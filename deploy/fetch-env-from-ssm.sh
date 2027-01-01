@@ -2,7 +2,7 @@
 # Versioned source for /usr/local/sbin/fabric-env-fetch.sh (OPERATIONS.md §3.5/§3.10).
 #
 # Runs as ROOT from the fabric-env-fetch oneshot, so it must never be executed
-# from the django-writable tree: root installs it to /usr/local/sbin from the
+# from the app-writable tree: root installs it to /usr/local/sbin from the
 # committed git blob. This copy is the reference, never the execution target.
 #
 # Writes /run/fabric/.env (tmpfs) from AWS SSM /fabric/prod.
@@ -21,7 +21,7 @@ export AWS_SHARED_CREDENTIALS_FILE=/dev/null
 export AWS_CONFIG_FILE=/dev/null
 export AWS_REGION="${REGION}"
 
-install -d -m 0750 -o root -g www-data "${RUN_DIR}"
+install -d -m 0750 -o root -g fabric "${RUN_DIR}"
 
 TMP_FILE="$(mktemp "${RUN_DIR}/.env.XXXXXX")"
 trap 'rm -f "${TMP_FILE}"' EXIT
@@ -51,7 +51,7 @@ for parameter in sorted(parameters, key=lambda item: item["Name"]):
     print(f"{name}={value}")
 ' > "${TMP_FILE}"
 
-chown django:www-data "${TMP_FILE}"
+chown fabric:fabric "${TMP_FILE}"
 chmod 0640 "${TMP_FILE}"
 mv -f "${TMP_FILE}" "${ENV_FILE}"
 trap - EXIT

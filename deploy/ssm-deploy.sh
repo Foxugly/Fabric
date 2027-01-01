@@ -1,16 +1,16 @@
 #!/bin/bash
-# Fabric backend deploy — runs as the `django` user (OPERATIONS.md §3.11).
+# Fabric backend deploy — runs as the `fabric` user (OPERATIONS.md §3.11, §3.31).
 #
 # Everything root-loaded (systemd units, nginx vhost, /usr/local/sbin scripts) is
 # installed by ROOT from the committed git blob in deploy.yml, never from here:
-# this script lives in a django-writable tree (§3.10).
+# this script lives in an app-writable tree (§3.10).
 #
 # The SPA is built in CI and shipped as an S3 bundle (no node on the box), so
 # this script only handles the Python side.
 set -euo pipefail
 umask 027
 
-APP_DIR=/var/www/django_websites/Fabric
+APP_DIR=/srv/fabric/Fabric
 BACKEND_DIR="${APP_DIR}/backend"
 VENV="${BACKEND_DIR}/.venv"
 ENV_FILE=/run/fabric/.env
@@ -59,6 +59,7 @@ fi
 "${VENV}/bin/python" -m pip install --quiet --no-deps -e "${BACKEND_DIR}"
 "${VENV}/bin/python" -m pip check
 
+export STATIC_ROOT=/srv/fabric/static
 cd "${BACKEND_DIR}"
 
 echo "== migrate =="

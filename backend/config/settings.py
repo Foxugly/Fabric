@@ -146,7 +146,8 @@ USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 STATIC_URL = "/static/"
-STATIC_ROOT = str(BASE_DIR / "staticfiles")
+# In production: a folder outside the code, the only one nginx reads.
+STATIC_ROOT = os.environ.get("STATIC_ROOT") or str(BASE_DIR / "staticfiles")
 
 # Channels — Redis is mandatory as soon as more than one process is involved,
 # because command dispatch and permission requests travel through the layer
