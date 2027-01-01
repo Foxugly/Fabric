@@ -68,4 +68,7 @@ echo "== migrate =="
 echo "== collectstatic =="
 "${VENV}/bin/python" manage.py collectstatic --noinput --clear
 
+# pip writes its scripts 755: back to 750/640 (OPERATIONS.md §3.1).
+chmod -R g-w,o-rwx "${APP_DIR}"
+
 echo "== backend deploy done =="

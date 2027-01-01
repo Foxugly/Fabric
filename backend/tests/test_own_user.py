@@ -11,7 +11,7 @@ LEFTOVERS = (
 )
 
 
-def test_nothing_runs_as_django():
+def test_nothing_runs_as_django() -> None:
     for path in [*(ROOT / "deploy").rglob("*"), ROOT / ".github/workflows/deploy.yml"]:
         if path.is_file():
             text = path.read_text(encoding="utf-8")
@@ -19,7 +19,7 @@ def test_nothing_runs_as_django():
                 assert left not in text, (path.name, left)
 
 
-def test_units_run_as_fabric():
+def test_units_run_as_fabric() -> None:
     for unit in ("fabric-asgi", "fabric-purge"):
         text = (ROOT / f"deploy/systemd/{unit}.service").read_text(encoding="utf-8")
         assert "User=fabric\nGroup=fabric\n" in text, unit
